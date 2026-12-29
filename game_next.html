@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ракета до Луны и Солнечной системы</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #040814;
+      touch-action: none;
+    }
+    .font-game {
+      font-family: 'Fredoka', 'Inter', sans-serif;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      transition: filter 0.35s ease;
+    }
+    #gameCanvas:active {
+      cursor: grabbing;
+    }
+    .hud-glass {
+      background: rgba(10, 17, 36, 0.76);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+    }
+    .btn-3d {
+      transition: transform 0.1s ease, filter 0.15s ease, box-shadow 0.1s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35), 0 8px 18px rgba(0, 0, 0, 0.25), inset 0 1.5px 0 rgba(255, 255, 255, 0.28);
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.2), inset 0 1.5px 0 rgba(255, 255, 255, 0.2);
+    }
+    .btn-3d:disabled {
+      opacity: 0.62;
+      cursor: not-allowed;
+    }
+
+    #upgradeBackdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(4, 8, 20, 0.54);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+    }
+    #upgradeBackdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #upgradeDrawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100%;
+      width: min(390px, 92vw);
+      z-index: 50;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      background: linear-gradient(170deg, rgba(16, 23, 45, 0.97) 0%, rgba(9, 13, 27, 0.99) 100%);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-left: 2px solid rgba(255, 255, 255, 0.14);
+      box-shadow: -14px 0 42px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+    }
+    #upgradeDrawer.open {
+      transform: translateX(0);
+    }
+
+    .fade-out {
+      opacity: 0 !important;
+      transform: translate(-50%, 10px) !important;
+      pointer-events: none !important;
+    }
+    @keyframes floatHint {
+      0%, 100% { transform: translate(-50%, 0); }
+      50% { transform: translate(-50%, -6px); }
+    }
+    @keyframes pulseReady {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.7), 0 4px 0 rgba(0,0,0,0.35); }
+      50% { box-shadow: 0 0 18px 4px rgba(56, 189, 248, 0.9), 0 4px 0 rgba(0,0,0,0.35); }
+    }
+    @keyframes pulseSuit {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75), 0 4px 0 rgba(0,0,0,0.35); }
+      50% { transform: scale(1.045); box-shadow: 0 0 22px 6px rgba(251, 191, 36, 0.95), 0 4px 0 rgba(0,0,0,0.35); }
+    }
+    .boost-ready {
+      animation: pulseReady 1.3s ease-in-out infinite;
+    }
+    .pulse-suit {
+      animation: pulseSuit 1.25s ease-in-out infinite;
+    }
+    #gestureHint {
+      animation: floatHint 2.1s ease-in-out infinite;
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- ВЕРХНИЙ HUD -->
+  <div class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex items-start justify-between gap-2">
+    <div class="flex flex-col gap-2">
+      <div class="hud-glass rounded-2xl px-3 py-1.5 inline-flex items-center gap-2 self-start">
+        <span id="lblBest" class="text-[11px] font-bold tracking-wider uppercase text-sky-200/75">Рекорд</span>
+        <span id="hudBest" class="font-game text-sky-200 font-bold text-xs sm:text-sm">0 км</span>
+      </div>
+
+      <div class="hud-glass rounded-2xl px-3 py-2 w-[238px] sm:w-[285px]">
+        <div class="flex items-baseline justify-between gap-2 mb-0.5">
+          <span id="hudAltitude" class="font-game text-white font-bold text-base sm:text-xl leading-none">0 км</span>
+          <span id="hudTargetPct" class="text-[11px] font-bold text-amber-200 whitespace-nowrap">🌕 0%</span>
+        </div>
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span id="hudZone" class="text-[11px] font-semibold text-sky-200/90 truncate">Цель: Луна • 380 000 км</span>
+          <span id="hudSpeed" class="text-[10px] font-bold text-emerald-300 whitespace-nowrap">0 км/с</span>
+        </div>
+        <div class="flex items-center justify-between text-[10px] font-bold text-orange-200 mb-0.5">
+          <span id="lblFuel">⛽ Топливо</span>
+          <span id="hudFuelText">100%</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-950/85 rounded-full overflow-hidden border border-white/15">
+          <div id="hudFuelBar" class="h-full w-full bg-gradient-to-r from-rose-500 via-orange-400 to-amber-300 rounded-full transition-[width] duration-75"></div>
+        </div>
+      </div>
+
+      <!-- Кнопка СУПЕРУСКОРЕНИЯ (под инфо-блоком сверху) + индикатор Щита -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="boostBtn" disabled
+          class="btn-3d relative overflow-hidden rounded-2xl px-3 py-2 w-[158px] sm:w-[175px] bg-slate-900/85 border border-cyan-300/40 text-white text-left">
+          <div id="boostFill" class="absolute inset-y-0 left-0 bg-gradient-to-r from-cyan-500/45 via-sky-400/65 to-indigo-400/65 transition-[width] duration-150" style="width: 100%"></div>
+          <div class="relative z-10 flex items-center justify-between gap-1.5">
+            <span id="lblBoost" class="font-game font-bold text-xs sm:text-sm whitespace-nowrap">⚡ НИТРО</span>
+            <span id="boostText" class="text-[10px] font-extrabold text-cyan-200">ГОТОВ</span>
+          </div>
+        </button>
+
+        <div id="shieldBadge" class="hidden hud-glass rounded-2xl px-2.5 py-2 border-cyan-300/65 flex items-center gap-1.5 pointer-events-none">
+          <span class="text-sm">🛡️</span>
+          <span id="shieldText" class="font-game text-xs font-bold text-cyan-200">8с</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="pauseBtn" aria-label="Пауза" title="Пауза"
+          class="btn-3d cursor-pointer w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-b from-slate-600 to-slate-800 border-2 border-white/25 text-white font-bold text-base flex items-center justify-center">
+          ⏸
+        </button>
+        <button id="restartBtn" aria-label="Заново" title="Заново"
+          class="btn-3d cursor-pointer w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-b from-amber-500 to-orange-700 border-2 border-amber-200/55 text-white font-bold text-lg flex items-center justify-center">
+          ↺
+        </button>
+        <button id="openUpgradeBtn" aria-label="Открыть Апгрейд"
+          class="btn-3d cursor-pointer rounded-2xl px-3 py-2 sm:px-3.5 sm:py-2.5 bg-gradient-to-b from-indigo-500 to-blue-700 border-2 border-indigo-300/70 text-white flex items-center gap-2">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span id="lblUpgradeBtn" class="hidden sm:inline font-game font-bold text-sm tracking-wide">Апгрейд</span>
+        </button>
+      </div>
+
+      <div class="hud-glass rounded-2xl px-3 py-1.5 flex items-center gap-1.5 border-amber-300/35 pointer-events-none">
+        <span class="inline-flex w-5 h-5 rounded-full bg-gradient-to-br from-yellow-200 via-amber-400 to-orange-500 border border-yellow-100 items-center justify-center text-[11px] font-black text-amber-950 shadow">$</span>
+        <span id="hudCoins" class="font-game text-amber-300 font-bold text-sm sm:text-base">$0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Индикатор паузы -->
+  <div id="pauseBadge" class="hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none">
+    <div class="hud-glass rounded-2xl px-6 py-3 border-sky-300/45 text-center">
+      <div id="lblPauseTitle" class="font-game text-xl font-bold text-white">⏸ Пауза</div>
+      <div id="lblPauseSub" class="text-xs text-sky-200/80 mt-0.5">Нажми ⏸ чтобы продолжить</div>
+    </div>
+  </div>
+
+  <!-- Одноразовая подсказка жеста -->
+  <div id="gestureHint" class="fixed bottom-44 left-1/2 z-20 pointer-events-none text-center">
+    <div id="lblGestureHint" class="hud-glass rounded-2xl px-4 py-2 text-white/95 font-game font-semibold text-sm sm:text-base border-amber-300/40 whitespace-nowrap">
+      Зажми экран — газ ▲ • Тяни ← →
+    </div>
+  </div>
+
+  <!-- ПЛАШКА ПОСЛЕ ОКОНЧАНИЯ ТОПЛИВА / ПАДЕНИЯ -->
+  <div id="fuelEmptyModal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/35 backdrop-blur-[2px]">
+    <div class="hud-glass relative rounded-3xl p-5 sm:p-6 w-[min(365px,92vw)] border-2 border-white/25 text-center">
+      <button id="fuelEmptyCloseBtn" aria-label="Закрыть"
+        class="btn-3d cursor-pointer absolute top-3.5 right-3.5 w-8 h-8 rounded-xl bg-slate-700/85 border border-white/20 text-white/90 font-bold text-sm flex items-center justify-center">
+        ✕
+      </button>
+      <div id="fuelEmptyIcon" class="text-3xl mb-1">⛽</div>
+      <h2 id="lblFuelEmptyTitle" class="font-game text-2xl font-bold text-white mb-3">Топливо закончилось</h2>
+
+      <div class="grid grid-cols-2 gap-2.5 mb-4">
+        <div class="rounded-2xl bg-slate-900/70 border border-white/10 p-3">
+          <div id="lblFuelEmptyDist" class="text-[10px] font-bold uppercase text-sky-200/70">Дистанция</div>
+          <div id="fuelEmptyAlt" class="font-game text-sm sm:text-base font-bold text-white mt-0.5">0 км</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/70 border border-white/10 p-3">
+          <div id="lblFuelEmptyCoins" class="text-[10px] font-bold uppercase text-amber-200/70">Собрано за полёт</div>
+          <div id="fuelEmptyCoins" class="font-game text-sm sm:text-base font-bold text-amber-300 mt-0.5">+$0</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button id="fuelEmptyRetryBtn"
+          class="btn-3d cursor-pointer flex-1 rounded-2xl py-2.5 font-game font-bold text-sm text-slate-950 bg-gradient-to-b from-amber-300 to-orange-500 border border-yellow-100">
+          Заново 🚀
+        </button>
+        <button id="fuelEmptyUpgradeBtn"
+          class="btn-3d cursor-pointer flex-1 rounded-2xl py-2.5 font-game font-bold text-sm text-white bg-gradient-to-b from-indigo-500 to-blue-700 border border-indigo-300/60">
+          Апгрейд 📈
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ПЛАШКА ПОСАДКИ -->
+  <div id="planetModal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/35 backdrop-blur-[2px]">
+    <div class="hud-glass relative rounded-3xl p-5 sm:p-6 w-[min(410px,94vw)] border-2 border-amber-300/45 text-center">
+      <div class="text-4xl mb-1" id="planetModalIcon">🌕</div>
+      <h2 id="planetModalTitle" class="font-game text-2xl font-bold text-white mb-1">Посадка на Луну!</h2>
+      <p id="planetModalSubtitle" class="text-xs text-sky-200/85 mb-3"></p>
+
+      <div id="planetFactsBox" class="rounded-2xl bg-slate-900/75 border border-sky-300/20 p-3 mb-3 text-left text-xs space-y-1.5">
+        <div class="flex justify-between gap-2"><span id="lblFactCirc" class="text-sky-200/70">Окружность:</span><span id="factCircVal" class="font-bold text-white"></span></div>
+        <div class="flex justify-between gap-2"><span id="lblFactTemp" class="text-sky-200/70">Температура:</span><span id="factTempVal" class="font-bold text-amber-200"></span></div>
+        <div class="flex justify-between gap-2"><span id="lblFactGrav" class="text-sky-200/70">Гравитация:</span><span id="factGravVal" class="font-bold text-emerald-200"></span></div>
+        <div id="factNoteVal" class="pt-1.5 border-t border-white/10 text-[11px] text-white/80 leading-snug"></div>
+      </div>
+
+      <div class="rounded-2xl bg-slate-900/70 border border-amber-300/25 p-2.5 mb-4">
+        <div id="lblPlanetBonus" class="text-[10px] font-bold uppercase text-amber-200/75">Бонус за посадку</div>
+        <div id="planetModalBonus" class="font-game text-xl font-bold text-amber-300 mt-0.5">+$1 000</div>
+      </div>
+
+      <!-- Обычные кнопки для всех планет кроме Солнца -->
+      <div id="planetNormalBtns" class="flex items-center gap-2.5">
+        <button id="planetNextBtn"
+          class="btn-3d cursor-pointer flex-1 rounded-2xl py-2.5 font-game font-bold text-sm text-slate-950 bg-gradient-to-b from-emerald-300 to-green-500 border border-emerald-100">
+          Лететь дальше 🚀
+        </button>
+        <button id="planetUpgradeBtn"
+          class="btn-3d cursor-pointer flex-1 rounded-2xl py-2.5 font-game font-bold text-sm text-white bg-gradient-to-b from-indigo-500 to-blue-700 border border-indigo-300/60">
+          Апгрейд 📈
+        </button>
+      </div>
+
+      <!-- Кнопка СКАФАНДР для финала на Солнце -->
+      <button id="suitFinaleBtn"
+        class="hidden pulse-suit btn-3d cursor-pointer w-full rounded-2xl py-3 font-game font-bold text-base text-slate-950 bg-gradient-to-b from-amber-300 via-yellow-400 to-orange-500 border-2 border-yellow-100">
+        👨‍🚀 Скафандр
+      </button>
+    </div>
+  </div>
+
+  <!-- ФИНАЛЬНАЯ ПЛАШКА ПОСЛЕ МЕТЕОРИТА -->
+  <div id="restartEarthModal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="hud-glass relative rounded-3xl p-6 w-[min(370px,92vw)] border-2 border-amber-300/50 text-center">
+      <div class="text-4xl mb-2">☄️</div>
+      <h2 id="lblMeteorRestartTitle" class="font-game text-2xl font-bold text-white mb-2">Ой! Метеорит!</h2>
+      <p id="lblMeteorRestartSub" class="text-xs text-sky-200/85 mb-4">Ты покорил всю Солнечную систему! Пора вернуться на Землю с большой скоростью.</p>
+      <button id="restartEarthFastBtn"
+        class="btn-3d cursor-pointer w-full rounded-2xl py-3 font-game font-bold text-base text-slate-950 bg-gradient-to-b from-emerald-300 to-green-500 border-2 border-emerald-100">
+        Начать сначала с Земли 🚀
+      </button>
+    </div>
+  </div>
+
+  <!-- Боковое меню "Апгрейд и настройки" -->
+  <div id="upgradeBackdrop"></div>
+  <aside id="upgradeDrawer" aria-hidden="true">
+    <div class="p-4 border-b border-white/15 flex items-center justify-between">
+      <div>
+        <h2 id="lblDrawerTitle" class="font-game text-xl font-bold text-white leading-tight">⚙️ Апгрейд и настройки</h2>
+        <p id="upgradeCapSubtitle" class="text-xs text-sky-200/75">Лимит до Луны: ур. 10</p>
+      </div>
+      <button id="closeUpgradeBtn" aria-label="Закрыть Апгрейд"
+        class="btn-3d cursor-pointer w-10 h-10 rounded-xl bg-gradient-to-b from-rose-500 to-red-700 border-2 border-rose-200/70 text-white font-bold text-lg flex items-center justify-center">
+        ✕
+      </button>
+    </div>
+
+    <div class="px-4 py-3 border-b border-white/10 bg-white/5 flex items-center justify-between">
+      <span id="lblBalance" class="text-xs font-semibold text-amber-200">Баланс</span>
+      <span id="upgradeCoins" class="font-game text-lg font-bold text-amber-300">$0</span>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-4 space-y-3">
+      <div id="upgradesList" class="space-y-2.5"></div>
+
+      <div class="rounded-xl bg-slate-900/70 border border-sky-300/20 overflow-hidden">
+        <button id="planetFolderBtn" class="cursor-pointer w-full px-3 py-2.5 flex items-center justify-between text-xs font-bold text-sky-100 hover:bg-white/5 transition">
+          <span id="lblPlanetFolder">📁 Выбор планеты</span>
+          <span id="planetFolderArrow">▾</span>
+        </button>
+        <div id="planetFolderList" class="hidden px-2.5 pb-2.5 space-y-1.5 max-h-56 overflow-y-auto"></div>
+      </div>
+
+      <div class="pt-3 mt-2 border-t border-white/15 space-y-2.5">
+        <div class="rounded-xl bg-slate-900/65 border border-white/10 p-2.5 flex items-center justify-between gap-2">
+          <span id="lblLang" class="text-xs font-bold text-white">🌐 Язык</span>
+          <select id="langSelect" class="bg-slate-800 text-white text-xs font-bold rounded-lg px-2.5 py-1.5 border border-white/20 outline-none cursor-pointer">
+            <option value="ru">Русский</option>
+            <option value="uk">Українська</option>
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+            <option value="es">Español</option>
+            <option value="fr">Français</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="zh">中文</option>
+            <option value="it">Italiano</option>
+          </select>
+        </div>
+
+        <button id="soundToggleBtn"
+          class="btn-3d cursor-pointer w-full rounded-xl py-2.5 px-3 bg-slate-700/80 border border-white/20 text-white font-bold text-sm flex items-center justify-between">
+          <span id="lblSound">🔊 Звуки</span>
+          <span id="soundBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/85 text-xs">ВКЛ</span>
+        </button>
+
+        <button id="vibrationToggleBtn"
+          class="btn-3d cursor-pointer w-full rounded-xl py-2.5 px-3 bg-slate-700/80 border border-white/20 text-white font-bold text-sm flex items-center justify-between">
+          <span id="lblVibration">📳 Вибрация</span>
+          <span id="vibrationBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/85 text-xs">ВКЛ</span>
+        </button>
+
+        <button id="musicToggleBtn"
+          class="btn-3d cursor-pointer w-full rounded-xl py-2.5 px-3 bg-slate-700/80 border border-white/20 text-white font-bold text-sm flex items-center justify-between">
+          <span id="lblMusic">🎵 Музыка</span>
+          <span id="musicBadge" class="px-2 py-0.5 rounded-md bg-emerald-500/85 text-xs">ВКЛ</span>
+        </button>
+
+        <div id="lblMissionInfo" class="rounded-xl bg-slate-900/65 border border-white/10 p-3 text-xs text-white/75 leading-relaxed space-y-1"></div>
+
+        <button id="resetSaveBtn"
+          class="btn-3d cursor-pointer w-full rounded-xl py-2 px-3 bg-rose-900/75 border border-rose-300/25 text-rose-100 font-semibold text-xs">
+          🗑️ Сбросить прогресс
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. ЛОКАЛИЗАЦИЯ
+      // ============================================================
+      const BASE_RU = {
+        best: 'Рекорд', target: 'Цель', fuel: '⛽ Топливо', upgradeBtn: 'Апгрейд',
+        boost: '⚡ НИТРО', boostReady: 'ГОТОВ', boostActive: 'ТУРБО!',
+        pauseTitle: '⏸ Пауза', pauseSub: 'Нажми ⏸ чтобы продолжить',
+        hint: 'Зажми экран — газ ▲ • Тяни ← →',
+        fuelEmptyTitle: 'Топливо закончилось',
+        fallWithFuelTitle: 'Посадка прервана',
+        dist: 'Дистанция', earned: 'Собрано за полёт',
+        retryBtn: 'Заново 🚀', nextBtn: 'Лететь дальше 🚀', suitBtn: '👨‍🚀 Скафандр',
+        meteorTitle: 'Ой! Метеорит!',
+        meteorSub: 'Ты покорил всю Солнечную систему! Пора вернуться на Землю с большой скоростью.',
+        restartEarthFast: 'Начать сначала с Земли 🚀',
+        landingTitle: (name) => `Посадка: ${name}!`,
+        moonSub: 'Красный флаг установлен! Открыты улучшения до ур. 100.',
+        sunSub: 'Поздравляем! Ты прошёл всю Солнечную систему до самого Солнца!',
+        planetSub: (name) => `Красный флаг установлен на поверхности (${name})!`,
+        factCirc: 'Окружность:', factTemp: 'Температура:', factGrav: 'Гравитация:',
+        bonusLbl: 'Бонус за посадку', shieldOn: 'ЩИТ!',
+        drawerTitle: '⚙️ Апгрейд и настройки', cap10: 'Лимит до Луны: ур. 10', cap100: 'Открыты улучшения до ур. 100!',
+        balance: 'Баланс', max: 'МАКС', max10: 'Макс. 10 (до Луны)', lvl: 'Ур.',
+        planetFolder: '📁 Выбор планеты', currentLbl: 'Текущая', lockedLbl: 'Закрыто',
+        earthName: 'Земля',
+        lang: '🌐 Язык', sound: '🔊 Звуки', vibration: '📳 Вибрация', music: '🎵 Музыка',
+        on: 'ВКЛ', off: 'ВЫКЛ', reset: '🗑️ Сбросить прогресс',
+        km: 'км', kms: 'км/с', sec: 'с',
+        missionHtml: `<div class="font-bold text-white">Маршрут миссии:</div>
+          <div>• Земля → Луна → планеты → <strong>Солнце (50 000 000 км)</strong>.</div>
+          <div>• <strong>⚡ НИТРО</strong> и <strong>🛡️ Щит</strong> становятся длиннее на <strong>+3 с</strong> на каждой планете.</div>
+          <div>• Мелодия автоматически меняется при взлёте с новой планеты.</div>`,
+        upgrades: {
+          engine: ['Мощность двигателя', 'Скорость ракеты (км/с)'],
+          fuel:   ['Топливный бак', 'Ёмкость и экономия топлива'],
+          length: ['Детали / Корпус', 'Крылья, подсветка и аэродинамика'],
+          magnet: ['Магнит', 'Радиус притяжения монет и золота']
+        },
+        planets: {
+          moon:    { name: 'Луна',    circ: '10 921 км',    temp: '−173…+127 °C',  grav: '1.62 м/с²', fact: 'Единственный спутник Земли; сутки на Луне длятся около 29,5 земных.' },
+          mercury: { name: 'Меркурий', circ: '15 329 км',   temp: '−180…+430 °C',  grav: '3.7 м/с²',  fact: 'Самая близкая к Солнцу планета с огромными перепадами температуры.' },
+          venus:   { name: 'Венера',  circ: '38 025 км',    temp: '+465 °C',       grav: '8.87 м/с²', fact: 'Самая горячая планета из-за плотного парникового слоя CO₂.' },
+          mars:    { name: 'Марс',    circ: '21 344 км',    temp: '−125…+20 °C',   grav: '3.72 м/с²', fact: 'На Марсе находится вулкан Олимп высотой почти 22 км.' },
+          jupiter: { name: 'Юпитер',  circ: '439 264 км',   temp: '−110 °C',       grav: '24.8 м/с²', fact: 'Крупнейшая планета системы — её шторм Большое Красное Пятно больше Земли.' },
+          saturn:  { name: 'Сатурн',  circ: '378 675 км',   temp: '−140 °C',       grav: '10.4 м/с²', fact: 'Знаменитые кольца состоят из миллиардов кусочков льда и пыли.' },
+          uranus:  { name: 'Уран',    circ: '160 590 км',   temp: '−195 °C',       grav: '8.69 м/с²', fact: 'Вращается почти «лёжа на боку» под наклоном около 98°.' },
+          neptune: { name: 'Нептун',  circ: '155 600 км',   temp: '−200 °C',       grav: '11.15 м/с²', fact: 'Ветра на Нептуне разгоняются до 2100 км/ч — быстрее звука.' },
+          pluto:   { name: 'Плутон',  circ: '7 232 км',     temp: '−229 °C',       grav: '0.62 м/с²', fact: 'Карликовая планета с гигантской ледяной равниной в форме сердца.' },
+          sun:     { name: 'Солнце',  circ: '4 379 000 км', temp: '+5 500 °C (пов.)', grav: '274 м/с²', fact: 'Солнце содержит 99,86% всей массы Солнечной системы!' }
+        }
+      };
+
+      const BASE_EN = {
+        best: 'Best', target: 'Target', fuel: '⛽ Fuel', upgradeBtn: 'Upgrade',
+        boost: '⚡ NITRO', boostReady: 'READY', boostActive: 'TURBO!',
+        pauseTitle: '⏸ Paused', pauseSub: 'Tap ⏸ to resume',
+        hint: 'Hold screen — thrust ▲ • Drag ← →',
+        fuelEmptyTitle: 'Out of Fuel',
+        fallWithFuelTitle: 'Flight Aborted',
+        dist: 'Distance', earned: 'Earned',
+        retryBtn: 'Retry 🚀', nextBtn: 'Next Planet 🚀', suitBtn: '👨‍🚀 Spacesuit',
+        meteorTitle: 'Whoa! Meteor!',
+        meteorSub: 'You conquered the entire Solar System! Time to blast off from Earth at high speed.',
+        restartEarthFast: 'Start Over from Earth 🚀',
+        landingTitle: (name) => `Landed on ${name}!`,
+        moonSub: 'Red flag planted! Upgrades unlocked up to Lv. 100.',
+        sunSub: 'Congrats! You conquered the Solar System all the way to the Sun!',
+        planetSub: (name) => `Red flag planted on ${name}!`,
+        factCirc: 'Circumference:', factTemp: 'Temperature:', factGrav: 'Gravity:',
+        bonusLbl: 'Landing Bonus', shieldOn: 'SHIELD!',
+        drawerTitle: '⚙️ Upgrades & Settings', cap10: 'Moon cap: Lv. 10', cap100: 'Upgrades unlocked to Lv. 100!',
+        balance: 'Balance', max: 'MAX', max10: 'Max 10 (to Moon)', lvl: 'Lv.',
+        planetFolder: '📁 Select Planet', currentLbl: 'Current', lockedLbl: 'Locked',
+        earthName: 'Earth',
+        lang: '🌐 Language', sound: '🔊 SFX', vibration: '📳 Vibration', music: '🎵 Music',
+        on: 'ON', off: 'OFF', reset: '🗑️ Reset Progress',
+        km: 'km', kms: 'km/s', sec: 's',
+        missionHtml: `<div class="font-bold text-white">Mission Route:</div>
+          <div>• Earth → Moon → planets → <strong>Sun (50,000,000 km)</strong>.</div>
+          <div>• <strong>⚡ NITRO</strong> & <strong>🛡️ Shield</strong> gain <strong>+3s</strong> on each planet.</div>
+          <div>• Music changes automatically on every planetary takeoff.</div>`,
+        upgrades: {
+          engine: ['Engine Power', 'Rocket speed (km/s)'],
+          fuel:   ['Fuel Tank', 'Capacity & fuel efficiency'],
+          length: ['Hull / Parts', 'Fins, trim & aerodynamics'],
+          magnet: ['Magnet', 'Coin & gold attraction radius']
+        },
+        planets: {
+          moon:    { name: 'Moon',    circ: '10,921 km',    temp: '−173…+127 °C',  grav: '1.62 m/s²', fact: 'Earth’s only natural satellite; a lunar day lasts ~29.5 Earth days.' },
+          mercury: { name: 'Mercury', circ: '15,329 km',    temp: '−180…+430 °C',  grav: '3.7 m/s²',  fact: 'Closest planet to the Sun with extreme day-night temperature swings.' },
+          venus:   { name: 'Venus',   circ: '38,025 km',    temp: '+465 °C',       grav: '8.87 m/s²', fact: 'The hottest planet due to its thick CO₂ greenhouse atmosphere.' },
+          mars:    { name: 'Mars',    circ: '21,344 km',    temp: '−125…+20 °C',   grav: '3.72 m/s²', fact: 'Home to Olympus Mons, a giant volcano nearly 22 km tall.' },
+          jupiter: { name: 'Jupiter', circ: '439,264 km',   temp: '−110 °C',       grav: '24.8 m/s²', fact: 'The largest planet; its Great Red Spot storm is wider than Earth.' },
+          saturn:  { name: 'Saturn',  circ: '378,675 km',   temp: '−140 °C',       grav: '10.4 m/s²', fact: 'Its iconic rings are made of billions of ice and dust particles.' },
+          uranus:  { name: 'Uranus',  circ: '160,590 km',   temp: '−195 °C',       grav: '8.69 m/s²', fact: 'Spins nearly sideways at an axial tilt of about 98°.' },
+          neptune: { name: 'Neptune', circ: '155,600 km',   temp: '−200 °C',       grav: '11.15 m/s²', fact: 'Supersonic winds reach up to 2,100 km/h on Neptune.' },
+          pluto:   { name: 'Pluto',   circ: '7,232 km',     temp: '−229 °C',       grav: '0.62 m/s²', fact: 'A dwarf planet famous for its giant heart-shaped nitrogen ice plain.' },
+          sun:     { name: 'Sun',     circ: '4,379,000 km', temp: '+5,500 °C (surf.)', grav: '274 m/s²', fact: 'Contains 99.86% of the entire mass of the Solar System!' }
+        }
+      };
+
+      const I18N = {
+        ru: BASE_RU,
+        en: BASE_EN,
+        uk: { ...BASE_RU, best: 'Рекорд', target: 'Ціль', fuel: '⛽ Пальне', boost: '⚡ НІТРО', boostReady: 'ГОТОВИЙ', boostActive: 'ТУРБО!', fuelEmptyTitle: 'Пальне закінчилося', fallWithFuelTitle: 'Посадку перервано', dist: 'Дистанція', earned: 'Зібрано за політ', retryBtn: 'Знову 🚀', nextBtn: 'Летіти далі 🚀', suitBtn: '👨‍🚀 Скафандр', meteorTitle: 'Ой! Метеорит!', restartEarthFast: 'Почати спочатку з Землі 🚀', drawerTitle: '⚙️ Апгрейд і налаштування', planetFolder: '📁 Вибір планети', currentLbl: 'Поточна', lockedLbl: 'Закрито', earthName: 'Земля', lang: '🌐 Мова', sound: '🔊 Звуки', vibration: '📳 Вібрація', music: '🎵 Музика', on: 'УВІМК', off: 'ВИМК', reset: '🗑️ Скинути прогрес' },
+        de: { ...BASE_EN, best: 'Rekord', target: 'Ziel', fuel: '⛽ Treibstoff', boost: '⚡ NITRO', boostReady: 'BEREIT', pauseTitle: '⏸ Pause', fuelEmptyTitle: 'Treibstoff leer', fallWithFuelTitle: 'Flug abgebrochen', suitBtn: '👨‍🚀 Raumanzug', retryBtn: 'Nochmal 🚀', nextBtn: 'Weiterfliegen 🚀', drawerTitle: '⚙️ Upgrades & Einstellungen', planetFolder: '📁 Planetenwahl', currentLbl: 'Aktiv', lockedLbl: 'Gesperrt', earthName: 'Erde', lang: '🌐 Sprache', sound: '🔊 Effekte', vibration: '📳 Vibration', music: '🎵 Musik', on: 'AN', off: 'AUS', reset: '🗑️ Fortschritt löschen' },
+        es: { ...BASE_EN, best: 'Récord', target: 'Objetivo', fuel: '⛽ Combustible', upgradeBtn: 'Mejorar', boost: '⚡ NITRO', boostReady: 'LISTO', pauseTitle: '⏸ Pausa', fuelEmptyTitle: 'Sin combustible', fallWithFuelTitle: 'Vuelo abortado', suitBtn: '👨‍🚀 Traje', dist: 'Distancia', earned: 'Ganado', retryBtn: 'Reintentar 🚀', nextBtn: 'Siguiente 🚀', drawerTitle: '⚙️ Mejoras y Ajustes', planetFolder: '📁 Elegir planeta', currentLbl: 'Actual', lockedLbl: 'Bloqueado', earthName: 'Tierra', lang: '🌐 Idioma', sound: '🔊 Sonidos', vibration: '📳 Vibración', music: '🎵 Música', on: 'SÍ', off: 'NO' },
+        fr: { ...BASE_EN, best: 'Record', target: 'Cible', fuel: '⛽ Carburant', upgradeBtn: 'Améliorer', boost: '⚡ NITRO', boostReady: 'PRÊT', pauseTitle: '⏸ Pause', fuelEmptyTitle: 'Plus de carburant', fallWithFuelTitle: 'Vol interrompu', suitBtn: '👨‍🚀 Scaphandre', dist: 'Distance', earned: 'Gagné', retryBtn: 'Rejouer 🚀', nextBtn: 'Suivant 🚀', drawerTitle: '⚙️ Améliorations', planetFolder: '📁 Choisir planète', currentLbl: 'Actuel', lockedLbl: 'Verrouillé', earthName: 'Terre', lang: '🌐 Langue', sound: '🔊 Sons', vibration: '📳 Vibration', music: '🎵 Musique', on: 'OUI', off: 'NON' },
+        ja: { ...BASE_EN, best: '記録', target: '目標', fuel: '⛽ 燃料', upgradeBtn: '強化', boost: '⚡ ニトロ', boostReady: '準備OK', pauseTitle: '⏸ 一時停止', fuelEmptyTitle: '燃料切れ', fallWithFuelTitle: '飛行中断', suitBtn: '👨‍🚀 宇宙服', dist: '距離', earned: '獲得', retryBtn: 'もう一度 🚀', nextBtn: '次の星へ 🚀', drawerTitle: '⚙️ 強化と設定', planetFolder: '📁 惑星選択', currentLbl: '現在', lockedLbl: 'ロック中', earthName: '地球', lang: '🌐 言語', sound: '🔊 効果音', vibration: '📳 振動', music: '🎵 音楽', on: 'ON', off: 'OFF' },
+        ko: { ...BASE_EN, best: '기록', target: '목표', fuel: '⛽ 연료', upgradeBtn: '업그레이드', boost: '⚡ 니트로', boostReady: '준비', pauseTitle: '⏸ 일시정지', fuelEmptyTitle: '연료 부족', fallWithFuelTitle: '비행 중단', suitBtn: '👨‍🚀 우주복', dist: '거리', earned: '획득', retryBtn: '다시하기 🚀', nextBtn: '다음 행성 🚀', drawerTitle: '⚙️ 업그레이드 및 설정', planetFolder: '📁 행성 선택', currentLbl: '현재', lockedLbl: '잠김', earthName: '지구', lang: '🌐 언어', sound: '🔊 효과음', vibration: '📳 진동', music: '🎵 음악', on: 'ON', off: 'OFF' },
+        zh: { ...BASE_EN, best: '最高', target: '目标', fuel: '⛽ 燃料', upgradeBtn: '升级', boost: '⚡ 氮气', boostReady: '就绪', pauseTitle: '⏸ 暂停', fuelEmptyTitle: '燃料耗尽', fallWithFuelTitle: '飞行中止', suitBtn: '👨‍🚀 宇航服', dist: '距离', earned: '获得', retryBtn: '重玩 🚀', nextBtn: '下一颗星球 🚀', drawerTitle: '⚙️ 升级与设置', planetFolder: '📁 选择星球', currentLbl: '当前', lockedLbl: '未解锁', earthName: '地球', lang: '🌐 语言', sound: '🔊 音效', vibration: '📳 震动', music: '🎵 音乐', on: '开', off: '关' },
+        it: { ...BASE_EN, best: 'Record', target: 'Obiettivo', fuel: '⛽ Carburante', upgradeBtn: 'Potenzia', boost: '⚡ NITRO', boostReady: 'PRONTO', pauseTitle: '⏸ Pausa', fuelEmptyTitle: 'Carburante esaurito', fallWithFuelTitle: 'Volo interrotto', suitBtn: '👨‍🚀 Tuta', dist: 'Distanza', earned: 'Guadagnato', retryBtn: 'Riprova 🚀', nextBtn: 'Avanti 🚀', drawerTitle: '⚙️ Potenziamenti', planetFolder: '📁 Scegli pianeta', currentLbl: 'Attuale', lockedLbl: 'Bloccato', earthName: 'Terra', lang: '🌐 Lingua', sound: '🔊 Suoni', vibration: '📳 Vibrazione', music: '🎵 Musica', on: 'ON', off: 'OFF' }
+      };
+
+      function detectLang() {
+        const code = (navigator.language || 'ru').slice(0, 2).toLowerCase();
+        return I18N[code] ? code : 'ru';
+      }
+
+      // ============================================================
+      // 2. ЭТАПЫ (ЗЕМЛЯ -> ЛУНА -> ПЛАНЕТЫ -> СОЛНЦЕ), БОНУС +25%
+      // ============================================================
+      const STAGES = [
+        { id: 'moon',    icon: '🌕', distKm: 380000,   bonus: 1000,   skyTop: [42, 142, 255], skyBot: [165, 224, 255], midTop: [16, 52, 145], midBot: [44, 108, 200], spaceTop: [5, 9, 28], spaceBot: [14, 22, 54], surfaceTop: '#e2e8f0', surfaceMid: '#94a3b8', surfaceBot: '#475569', launchIsEarth: true, hasRings: false, isSun: false },
+        { id: 'mercury', icon: '☿️', distKm: 770000,   bonus: 1875,   skyTop: [18, 20, 32],   skyBot: [52, 54, 70],    midTop: [10, 12, 24],  midBot: [28, 30, 46],   spaceTop: [4, 5, 16], spaceBot: [18, 16, 30], surfaceTop: '#d6d3d1', surfaceMid: '#78716c', surfaceBot: '#44403c', launchIsEarth: false, hasRings: false, isSun: false },
+        { id: 'venus',   icon: '♀️', distKm: 1500000,  bonus: 3125,   skyTop: [120, 72, 28],  skyBot: [215, 152, 72],  midTop: [60, 34, 18],  midBot: [110, 62, 26],  spaceTop: [10, 8, 22], spaceBot: [36, 20, 16], surfaceTop: '#fde68a', surfaceMid: '#d97706', surfaceBot: '#78350f', launchIsEarth: false, hasRings: false, isSun: false },
+        { id: 'mars',    icon: '🔴', distKm: 2800000,  bonus: 5250,   skyTop: [96, 34, 22],   skyBot: [214, 108, 66],  midTop: [42, 16, 20],  midBot: [96, 38, 28],   spaceTop: [6, 8, 24], spaceBot: [34, 14, 18], surfaceTop: '#fb923c', surfaceMid: '#c2410c', surfaceBot: '#7c2d12', launchIsEarth: false, hasRings: false, isSun: false },
+        { id: 'jupiter', icon: '🟠', distKm: 5500000,  bonus: 8750,   skyTop: [88, 56, 38],   skyBot: [194, 144, 102], midTop: [36, 22, 22],  midBot: [74, 46, 32],   spaceTop: [6, 7, 22], spaceBot: [28, 18, 20], surfaceTop: '#fed7aa', surfaceMid: '#c2410c', surfaceBot: '#9a3412', launchIsEarth: false, hasRings: false, isSun: false },
+        { id: 'saturn',  icon: '🪐', distKm: 9500000,  bonus: 13750,  skyTop: [92, 82, 54],   skyBot: [212, 192, 134], midTop: [36, 32, 28],  midBot: [72, 62, 42],   spaceTop: [5, 7, 22], spaceBot: [24, 22, 18], surfaceTop: '#fef08a', surfaceMid: '#ca8a04', surfaceBot: '#713f12', launchIsEarth: false, hasRings: true, isSun: false },
+        { id: 'uranus',  icon: '💎', distKm: 15000000, bonus: 21250,  skyTop: [22, 86, 112],  skyBot: [102, 208, 228], midTop: [12, 44, 68],  midBot: [28, 92, 118],  spaceTop: [4, 10, 26], spaceBot: [12, 34, 48], surfaceTop: '#cffafe', surfaceMid: '#06b6d4', surfaceBot: '#155e75', launchIsEarth: false, hasRings: true, isSun: false },
+        { id: 'neptune', icon: '🔵', distKm: 22000000, bonus: 31250,  skyTop: [18, 42, 128],  skyBot: [64, 122, 240],  midTop: [10, 22, 74],  midBot: [24, 52, 134],  spaceTop: [4, 8, 28], spaceBot: [10, 20, 62], surfaceTop: '#bfdbfe', surfaceMid: '#2563eb', surfaceBot: '#1e3a8a', launchIsEarth: false, hasRings: false, isSun: false },
+        { id: 'pluto',   icon: '❄️', distKm: 32000000, bonus: 47500,  skyTop: [28, 34, 62],   skyBot: [94, 108, 152],  midTop: [14, 18, 38],  midBot: [36, 44, 72],   spaceTop: [3, 5, 18], spaceBot: [14, 18, 34], surfaceTop: '#e0e7ff', surfaceMid: '#64748b', surfaceBot: '#334155', launchIsEarth: false, hasRings: false, isSun: false },
+        { id: 'sun',     icon: '☀️', distKm: 50000000, bonus: 125000, skyTop: [130, 38, 12],  skyBot: [252, 172, 42],  midTop: [68, 18, 10],  midBot: [142, 54, 16],  spaceTop: [14, 6, 12], spaceBot: [58, 18, 10], surfaceTop: '#fef9c3', surfaceMid: '#f59e0b', surfaceBot: '#b91c1c', launchIsEarth: false, hasRings: false, isSun: true }
+      ];
+
+      function formatKm(num) {
+        const n = Math.max(0, Math.floor(num));
+        return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      }
+
+      // ============================================================
+      // 3. СОХРАНЕНИЕ (localStorage)
+      // ============================================================
+      const STORAGE_KEY = 'rocket_to_moon_v7';
+      const GROUND_OFFSET = 92;
+
+      const DEFAULT_SAVE = {
+        coins: 0,
+        currentStage: 0,
+        maxStageUnlocked: 0,
+        moonLanded: false,
+        bestOverallKm: 0,
+        soundEnabled: true,
+        musicEnabled: true,
+        musicTrack: 2, // Старт с Земли — 3-я мелодия (индекс 2)
+        vibrationEnabled: true,
+        lang: detectLang(),
+        timestamp: Date.now(),
+        upgrades: { engine: 1, fuel: 1, length: 1, magnet: 1 }
+      };
+
+      function clampInt(val, min, max, fallback) {
+        const n = Math.floor(Number(val));
+        if (!Number.isFinite(n)) return fallback;
+        return Math.max(min, Math.min(max, n));
+      }
+
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return structuredClone(DEFAULT_SAVE);
+          const p = JSON.parse(raw);
+          const currentStage = clampInt(p.currentStage, 0, STAGES.length - 1, 0);
+          const maxStageUnlocked = Math.max(currentStage, clampInt(p.maxStageUnlocked, 0, STAGES.length - 1, 0));
+          const moonLanded = Boolean(p.moonLanded) || maxStageUnlocked >= 1;
+          const cap = moonLanded ? 100 : 10;
+          const lang = I18N[p.lang] ? p.lang : detectLang();
+          return {
+            coins: clampInt(p.coins, 0, 999999999999, 0),
+            currentStage, maxStageUnlocked, moonLanded,
+            bestOverallKm: clampInt(p.bestOverallKm, 0, 999999999, 0),
+            soundEnabled: p.soundEnabled !== false,
+            musicEnabled: p.musicEnabled !== false,
+            musicTrack: (2 - (currentStage % 3) + 3) % 3,
+            vibrationEnabled: p.vibrationEnabled !== false,
+            lang, timestamp: Number(p.timestamp) || Date.now(),
+            upgrades: {
+              engine: clampInt(p.upgrades?.engine, 1, cap, 1),
+              fuel: clampInt(p.upgrades?.fuel, 1, cap, 1),
+              length: clampInt(p.upgrades?.length, 1, cap, 1),
+              magnet: clampInt(p.upgrades?.magnet, 1, cap, 1)
+            }
+          };
+        } catch { return structuredClone(DEFAULT_SAVE); }
+      }
+
+      let save = loadSave();
+      let saveTimer = null;
+      function tr() { return I18N[save.lang] || I18N.ru; }
+      function persistSaveNow() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } save.timestamp = Date.now(); try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch {} }
+      function scheduleSave() { if (saveTimer) clearTimeout(saveTimer); saveTimer = setTimeout(persistSaveNow, 250); }
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistSaveNow(); });
+      window.addEventListener('beforeunload', persistSaveNow);
+
+      function getStage() { return STAGES[Math.min(STAGES.length - 1, Math.max(0, save.currentStage))]; }
+      function getMaxLevel() { return (save.moonLanded || save.maxStageUnlocked >= 1) ? 100 : 10; }
+      function getBoostDuration() { return 4.0 + save.currentStage * 3.0; }
+      function getShieldDuration() { return 8.0 + save.currentStage * 3.0; }
+
+      const UPGRADES = [
+        { id: 'engine', icon: '🔥', baseCost: 50, growthLow: 1.52, growthHigh: 1.14 },
+        { id: 'fuel',   icon: '⛽', baseCost: 45, growthLow: 1.52, growthHigh: 1.14 },
+        { id: 'length', icon: '🚀', baseCost: 60, growthLow: 1.50, growthHigh: 1.13 },
+        { id: 'magnet', icon: '🧲', baseCost: 48, growthLow: 1.48, growthHigh: 1.12 }
+      ];
+
+      function getUpgradeCost(def, level) {
+        if (level <= 10) return Math.round(def.baseCost * Math.pow(def.growthLow, level - 1));
+        const costAt10 = def.baseCost * Math.pow(def.growthLow, 9);
+        return Math.round(costAt10 * Math.pow(def.growthHigh, level - 10));
+      }
+
+      function getStats() {
+        const u = save.upgrades;
+        const engineMulLow = Math.pow(1.48, Math.min(10, u.engine) - 1);
+        const engineMulHigh = u.engine > 10 ? Math.pow(1.075, u.engine - 10) : 1;
+        const maxSpeedKmS = 115 * engineMulLow * engineMulHigh * (1 + Math.min(20, u.length - 1) * 0.025);
+        const fuelDrainPctPerSec = 4.6 / (1 + (Math.min(10, u.fuel) - 1) * 0.40 + Math.max(0, u.fuel - 10) * 0.085);
+        return {
+          maxSpeedKmS, accelKmS2: maxSpeedKmS * 1.5, gravityKmS2: maxSpeedKmS * 0.58, drag: 0.28,
+          fuelDrainPctPerSec, horizSpeed: 2.0 + Math.min(25, u.engine - 1) * 0.11,
+          magnetRadius: 52 + Math.min(40, u.magnet - 1) * 14,
+          rocketLength: Math.min(86, 54 + Math.min(18, u.length - 1) * 1.8)
+        };
+      }
+
+      function vibrate(pattern) {
+        if (!save.vibrationEnabled) return;
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') { try { navigator.vibrate(pattern); } catch {} }
+      }
+
+      // ============================================================
+      // 4. АУДИО (АВТОСМЕНА МЕЛОДИЙ ПРИ ВЗЛЁТЕ С КАЖДОЙ ПЛАНЕТЫ)
+      // ============================================================
+      class SoundFX {
+        constructor() { this.ctx = null; this.thrustGain = null; this.thrustOsc = null; this.musicGain = null; this.musicTimer = null; this.musicStep = 0; }
+        init() {
+          if (this.ctx) return;
+          const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+          this.ctx = new AC();
+          this.thrustGain = this.ctx.createGain(); this.thrustGain.gain.value = 0; this.thrustGain.connect(this.ctx.destination);
+          this.thrustOsc = this.ctx.createOscillator(); this.thrustOsc.type = 'sawtooth'; this.thrustOsc.frequency.value = 48;
+          const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 210;
+          this.thrustOsc.connect(lp); lp.connect(this.thrustGain); this.thrustOsc.start();
+          this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = save.musicEnabled ? 0.036 : 0; this.musicGain.connect(this.ctx.destination);
+          this.startMusicLoop();
+        }
+        resume() { this.init(); if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); this.syncMusicGain(); }
+        syncMusicGain() { if (!this.ctx || !this.musicGain) return; this.musicGain.gain.setTargetAtTime(save.musicEnabled ? 0.036 : 0, this.ctx.currentTime, 0.12); }
+        startMusicLoop() {
+          if (this.musicTimer) clearInterval(this.musicTimer);
+          const patterns = [
+            { tempoMs: 360, notes: [261.63, 329.63, 392.00, 493.88, 392.00, 329.63, 293.66, 392.00, 440.00, 523.25, 440.00, 329.63, 220.00, 261.63, 329.63, 392.00], type: 'triangle', dur: 0.34, bass: [130.81, 146.83, 110.00, 98.00] },
+            { tempoMs: 210, notes: [196.00, 293.66, 392.00, 293.66, 220.00, 329.63, 440.00, 329.63, 174.61, 261.63, 349.23, 261.63, 196.00, 293.66, 349.23, 392.00], type: 'sawtooth', dur: 0.16, bass: [98.00, 110.00, 87.31, 98.00] },
+            { tempoMs: 700, notes: [220.00, 261.63, 329.63, 392.00, 196.00, 246.94, 293.66, 392.00], type: 'sine', dur: 0.95, bass: [110.00, 98.00] }
+          ];
+          const playTick = () => {
+            if (!this.ctx || !save.musicEnabled || this.ctx.state !== 'running') return;
+            const p = patterns[save.musicTrack] || patterns[0]; const now = this.ctx.currentTime;
+            const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); const f = this.ctx.createBiquadFilter();
+            o.type = p.type; o.frequency.setValueAtTime(p.notes[this.musicStep % p.notes.length], now);
+            f.type = 'lowpass'; f.frequency.setValueAtTime(save.musicTrack === 1 ? 1100 : 820, now);
+            g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(save.musicTrack === 1 ? 0.25 : 0.36, now + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, now + p.dur);
+            o.connect(f); f.connect(g); g.connect(this.musicGain); o.start(now); o.stop(now + p.dur + 0.05);
+            if (this.musicStep % 4 === 0) {
+              const bo = this.ctx.createOscillator(); const bg = this.ctx.createGain();
+              bo.type = 'sine'; bo.frequency.setValueAtTime(p.bass[Math.floor(this.musicStep / 4) % p.bass.length], now);
+              bg.gain.setValueAtTime(0.0001, now); bg.gain.linearRampToValueAtTime(0.32, now + 0.06); bg.gain.exponentialRampToValueAtTime(0.0001, now + p.tempoMs * 0.0038);
+              bo.connect(bg); bg.connect(this.musicGain); bo.start(now); bo.stop(now + p.tempoMs * 0.004);
+            }
+            this.musicStep++;
+          };
+          this.musicTimer = setInterval(playTick, patterns[save.musicTrack]?.tempoMs || 360);
+        }
+        setTrack(idx) { save.musicTrack = clampInt(idx, 0, 2, 0); this.musicStep = 0; if (this.ctx) { this.startMusicLoop(); this.syncMusicGain(); } }
+        setTrackForStage(stageIdx) {
+          // Земля (0) -> 3-я (2), Луна (1) -> 2-я (1), Меркурий (2) -> 1-я (0) и дальше по кругу
+          const trackIdx = (2 - (stageIdx % 3) + 3) % 3;
+          this.setTrack(trackIdx);
+        }
+        setThrust(active, intensity = 1, isBoost = false) {
+          if (!this.ctx || !this.thrustGain) return; const now = this.ctx.currentTime;
+          if (!save.soundEnabled || !active) { this.thrustGain.gain.setTargetAtTime(0, now, 0.06); return; }
+          this.thrustGain.gain.setTargetAtTime(Math.min(isBoost ? 0.024 : 0.016, 0.005 + intensity * 0.010), now, 0.05);
+          this.thrustOsc.frequency.setTargetAtTime((isBoost ? 85 : 46) + intensity * 64, now, 0.08);
+        }
+        click() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(520, now); o.frequency.exponentialRampToValueAtTime(720, now + 0.05); g.gain.setValueAtTime(0.012, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.07); o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.08); }
+        ignite() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(58, now); o.frequency.exponentialRampToValueAtTime(165, now + 0.25); g.gain.setValueAtTime(0.032, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.3); o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.32); }
+        boost() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(90, now); o.frequency.exponentialRampToValueAtTime(420, now + 0.4); g.gain.setValueAtTime(0.035, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.6); o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.62); }
+        shield() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; [440, 660, 880].forEach((f, i) => { const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, now + i * 0.06); g.gain.setValueAtTime(0.024, now + i * 0.06); g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.25); o.connect(g); g.connect(this.ctx.destination); o.start(now + i * 0.06); o.stop(now + i * 0.06 + 0.26); }); }
+        coin() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(840, now); o.frequency.exponentialRampToValueAtTime(1420, now + 0.09); g.gain.setValueAtTime(0.020, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16); o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.17); }
+        gold() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; [660, 880, 1175, 1397].forEach((f, i) => { const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f, now + i * 0.045); g.gain.setValueAtTime(0.028, now + i * 0.045); g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.045 + 0.24); o.connect(g); g.connect(this.ctx.destination); o.start(now + i * 0.045); o.stop(now + i * 0.045 + 0.25); }); }
+        warn() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'square'; o.frequency.setValueAtTime(420, now); o.frequency.setValueAtTime(520, now + 0.08); g.gain.setValueAtTime(0.008, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16); o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.17); }
+        hit() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(145, now); o.frequency.exponentialRampToValueAtTime(36, now + 0.22); g.gain.setValueAtTime(0.036, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.24); o.connect(g); g.connect(this.ctx.destination); o.start(now); o.stop(now + 0.25); }
+        upgrade() { if (!save.soundEnabled) return; this.init(); if (!this.ctx) return; const now = this.ctx.currentTime; [440, 554, 659].forEach((f, i) => { const o = this.ctx.createOscillator(); const g = this.ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, now + i * 0.05); g.gain.setValueAtTime(0.024, now + i * 0.05); g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.16); o.connect(g); g.connect(this.ctx.destination); o.start(now + i * 0.05); o.stop(now + i * 0.05 + 0.17); }); }
+        win() {
+          if (!save.soundEnabled) return; this.init(); if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          [[523.25, 0, 0.18], [783.99, 0.14, 0.38]].forEach(([freq, delay, dur]) => {
+            const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+            o.type = 'triangle'; o.frequency.setValueAtTime(freq, now + delay);
+            g.gain.setValueAtTime(0.038, now + delay); g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+            o.connect(g); g.connect(this.ctx.destination); o.start(now + delay); o.stop(now + delay + dur + 0.02);
+          });
+          const bufLen = Math.floor(this.ctx.sampleRate * 1.8);
+          const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) {
+            const env = Math.sin((i / bufLen) * Math.PI);
+            data[i] = (Math.random() * 2 - 1) * env * 0.45;
+          }
+          const src = this.ctx.createBufferSource(); src.buffer = buf;
+          const filt = this.ctx.createBiquadFilter(); filt.type = 'bandpass'; filt.frequency.value = 1100; filt.Q.value = 0.8;
+          const ng = this.ctx.createGain(); ng.gain.setValueAtTime(0.032, now + 0.12); ng.gain.exponentialRampToValueAtTime(0.0001, now + 1.95);
+          src.connect(filt); filt.connect(ng); ng.connect(this.ctx.destination); src.start(now + 0.12);
+        }
+      }
+      const sfx = new SoundFX();
+
+      try { sfx.resume(); } catch {}
+      const unlockAudioOnce = () => {
+        sfx.resume();
+        window.removeEventListener('pointerdown', unlockAudioOnce);
+        window.removeEventListener('touchstart', unlockAudioOnce);
+        window.removeEventListener('keydown', unlockAudioOnce);
+      };
+      window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+      window.addEventListener('touchstart', unlockAudioOnce, { passive: true });
+      window.addEventListener('keydown', unlockAudioOnce, { passive: true });
+
+      // ============================================================
+      // 5. CANVAS И СОСТОЯНИЕ ИГРЫ
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      let W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      function resizeCanvas() {
+        W = window.innerWidth; H = window.innerHeight; dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      let isUpgradeOpen = false, isPaused = false, hintDismissed = false, planetFolderOpen = false;
+      let gameState = 'ready';
+      let lastLandedStageIndex = 0;
+      let launchTimer = 0, landingProgress = 0, flagProgress = 0, celebrateTimer = 0, fuelEmptyTimer = -1;
+      let flashAlpha = 0, shockwave = null, shakeTime = 0, shakeAmp = 0, camLiftPx = 0;
+
+      // Состояние анимации астронавта и метеорита в финале
+      let suitTimer = 0, suitHitDone = false;
+
+      const BOOST_COOLDOWN = 60.0;
+      let boostCooldown = 0, boostActiveTime = 0, shieldTimer = 0, shieldSpawnTimer = 42.0 + Math.random() * 18.0;
+
+      const input = { thrust: false, left: false, right: false, pointerActive: false, pointerX: W / 2 };
+      const rocket = { x: 0, vx: 0, altitudeKm: 0, maxAltitudeThisRunKm: 0, vyKmS: 0, tilt: 0, fuel: 100, invuln: 0, scaleX: 1, scaleY: 1, exhaustRamp: 0 };
+
+      let runCoins = 0, entities = [], chaserWarnings = [], particles = [], floatTexts = [];
+      let spawnTimer = 0.25, chaserTimer = 3.2, goldenTimer = 5.5 + Math.random() * 2.0;
+
+      const clouds = Array.from({ length: 14 }, (_, i) => ({ x: Math.random(), y: Math.random(), scale: 0.55 + Math.random() * 0.85, speed: 0.008 + Math.random() * 0.014, layer: i % 2 }));
+      const bgStars = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random(), r: 0.7 + Math.random() * 1.9, phase: Math.random() * Math.PI * 2, speed: 0.6 + Math.random() * 2.0 }));
+
+      function getGroundY() { return H - GROUND_OFFSET; }
+      function getRocketCenterY() {
+        const halfLen = getStats().rocketLength * 0.48;
+        const padCenterY = getGroundY() - halfLen;
+        if (gameState === 'landing' || gameState === 'celebrating' || gameState === 'landed_planet') {
+          return H * 0.35 + (H * 0.64 - halfLen - H * 0.35) * Math.min(1, landingProgress);
+        }
+        const targetLift = Math.max(0, Math.min(1, rocket.altitudeKm / 300));
+        return padCenterY + (H * 0.68 - padCenterY) * (camLiftPx * (0.35 + 0.65 * targetLift));
+      }
+
+      function applyStaticTranslations() {
+        const t = tr();
+        document.documentElement.lang = save.lang;
+        document.getElementById('lblBest').textContent = t.best;
+        document.getElementById('lblFuel').textContent = t.fuel;
+        document.getElementById('lblBoost').textContent = t.boost;
+        document.getElementById('lblUpgradeBtn').textContent = t.upgradeBtn;
+        document.getElementById('lblPauseTitle').textContent = t.pauseTitle;
+        document.getElementById('lblPauseSub').textContent = t.pauseSub;
+        document.getElementById('lblGestureHint').textContent = t.hint;
+        document.getElementById('lblFuelEmptyDist').textContent = t.dist;
+        document.getElementById('lblFuelEmptyCoins').textContent = t.earned;
+        document.getElementById('fuelEmptyRetryBtn').textContent = t.retryBtn;
+        document.getElementById('fuelEmptyUpgradeBtn').textContent = t.upgradeBtn + ' 📈';
+        document.getElementById('lblFactCirc').textContent = t.factCirc;
+        document.getElementById('lblFactTemp').textContent = t.factTemp;
+        document.getElementById('lblFactGrav').textContent = t.factGrav;
+        document.getElementById('lblPlanetBonus').textContent = t.bonusLbl;
+        document.getElementById('planetUpgradeBtn').textContent = t.upgradeBtn + ' 📈';
+        document.getElementById('suitFinaleBtn').textContent = t.suitBtn;
+        document.getElementById('lblMeteorRestartTitle').textContent = t.meteorTitle;
+        document.getElementById('lblMeteorRestartSub').textContent = t.meteorSub;
+        document.getElementById('restartEarthFastBtn').textContent = t.restartEarthFast;
+        document.getElementById('lblDrawerTitle').textContent = t.drawerTitle;
+        document.getElementById('lblPlanetFolder').textContent = t.planetFolder;
+        document.getElementById('lblBalance').textContent = t.balance;
+        document.getElementById('lblLang').textContent = t.lang;
+        document.getElementById('lblSound').textContent = t.sound;
+        document.getElementById('lblVibration').textContent = t.vibration;
+        document.getElementById('lblMusic').textContent = t.music;
+        document.getElementById('lblMissionInfo').innerHTML = t.missionHtml;
+        document.getElementById('resetSaveBtn').textContent = t.reset;
+        document.getElementById('langSelect').value = save.lang;
+        updateHUD();
+      }
+
+      function hideGestureHint() { if (hintDismissed) return; hintDismissed = true; document.getElementById('gestureHint').classList.add('fade-out'); }
+
+      function showFuelEmptyModal() {
+        const t = tr();
+        const isOutOfFuel = rocket.fuel <= 0;
+        document.getElementById('fuelEmptyIcon').textContent = isOutOfFuel ? '⛽' : '🚀';
+        document.getElementById('lblFuelEmptyTitle').textContent = isOutOfFuel ? t.fuelEmptyTitle : t.fallWithFuelTitle;
+        document.getElementById('fuelEmptyAlt').textContent = `${formatKm(rocket.maxAltitudeThisRunKm)} ${t.km}`;
+        document.getElementById('fuelEmptyCoins').textContent = `+$${runCoins}`;
+        document.getElementById('fuelEmptyModal').classList.remove('hidden');
+      }
+      function hideFuelEmptyModal() { document.getElementById('fuelEmptyModal').classList.add('hidden'); }
+
+      function showPlanetModal(stage, bonus) {
+        const t = tr(); const pInfo = t.planets[stage.id];
+        document.getElementById('planetModalIcon').textContent = stage.icon;
+        document.getElementById('planetModalTitle').textContent = t.landingTitle(pInfo.name);
+        const isFinal = stage.isSun;
+        if (isFinal) {
+          document.getElementById('planetModalSubtitle').textContent = t.sunSub;
+          document.getElementById('planetNormalBtns').classList.add('hidden');
+          document.getElementById('suitFinaleBtn').classList.remove('hidden');
+        } else {
+          document.getElementById('planetModalSubtitle').textContent = stage.id === 'moon' ? t.moonSub : t.planetSub(pInfo.name);
+          document.getElementById('planetNormalBtns').classList.remove('hidden');
+          document.getElementById('suitFinaleBtn').classList.add('hidden');
+          document.getElementById('planetNextBtn').textContent = t.nextBtn;
+        }
+        document.getElementById('factCircVal').textContent = pInfo.circ;
+        document.getElementById('factTempVal').textContent = pInfo.temp;
+        document.getElementById('factGravVal').textContent = pInfo.grav;
+        document.getElementById('factNoteVal').textContent = pInfo.fact;
+        document.getElementById('planetModalBonus').textContent = `+$${formatKm(bonus)}`;
+        document.getElementById('planetModal').classList.remove('hidden');
+      }
+      function hidePlanetModal() { document.getElementById('planetModal').classList.add('hidden'); }
+
+      function resetFlight(autoStart = false, fastEarthBoost = false) {
+        canvas.style.filter = 'none';
+        document.getElementById('restartEarthModal').classList.add('hidden');
+        rocket.x = 0; rocket.vx = 0; rocket.altitudeKm = 0; rocket.maxAltitudeThisRunKm = 0;
+        rocket.vyKmS = 0; rocket.tilt = 0; rocket.fuel = 100; rocket.invuln = 0;
+        rocket.scaleX = 1; rocket.scaleY = 1; rocket.exhaustRamp = 0;
+        camLiftPx = 0; landingProgress = 0; flagProgress = 0; celebrateTimer = 0; fuelEmptyTimer = -1;
+        suitTimer = 0; suitHitDone = false;
+        boostActiveTime = fastEarthBoost ? getBoostDuration() : 0;
+        boostCooldown = fastEarthBoost ? BOOST_COOLDOWN : 0;
+        shieldTimer = 0;
+        runCoins = 0; entities = []; chaserWarnings = []; particles = []; floatTexts = [];
+        spawnTimer = 0.25; chaserTimer = 3.2; goldenTimer = 5.5 + Math.random() * 2.0; shockwave = null;
+        isPaused = false; input.thrust = false;
+        document.getElementById('pauseBtn').textContent = '⏸';
+        document.getElementById('pauseBadge').classList.add('hidden');
+        hideFuelEmptyModal(); hidePlanetModal(); sfx.setThrust(false);
+        sfx.setTrackForStage(save.currentStage);
+        gameState = 'ready'; updateHUD();
+        if (autoStart) startLaunchIfReady();
+      }
+
+      function startLaunchIfReady() {
+        if (gameState !== 'ready') return;
+        gameState = 'launching'; launchTimer = 0;
+        hideGestureHint(); hideFuelEmptyModal(); hidePlanetModal();
+        sfx.setTrackForStage(save.currentStage);
+        sfx.ignite(); vibrate([35, 25, 45]);
+        shakeTime = 0.22; shakeAmp = 3.5;
+        shockwave = { x: W / 2, y: getGroundY(), r: 10, maxR: 140, alpha: 0.9 };
+      }
+
+      document.getElementById('boostBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isUpgradeOpen || isPaused || boostCooldown > 0 || boostActiveTime > 0) return;
+        if (gameState === 'ready') startLaunchIfReady();
+        if (gameState !== 'flying' && gameState !== 'launching') return;
+        sfx.resume(); sfx.boost(); vibrate([60, 30, 100]);
+        boostActiveTime = getBoostDuration(); boostCooldown = BOOST_COOLDOWN;
+        flashAlpha = 0.28; shakeTime = 0.45; shakeAmp = 5.5;
+        addFloatText(W / 2 + rocket.x * (W * 0.42), getRocketCenterY() - 40, tr().boostActive, '#38bdf8');
+        updateHUD();
+      });
+
+      // Кнопка «Скафандр» после посадки на Солнце
+      document.getElementById('suitFinaleBtn').addEventListener('click', () => {
+        sfx.resume(); sfx.shield();
+        hidePlanetModal();
+        gameState = 'solar_suit_finale';
+        suitTimer = 0; suitHitDone = false;
+        canvas.style.filter = 'none';
+      });
+
+      // Кнопка «Начать сначала с Земли» с большой скоростью после метеорита
+      document.getElementById('restartEarthFastBtn').addEventListener('click', () => {
+        sfx.resume(); sfx.boost();
+        save.currentStage = 0; persistSaveNow();
+        resetFlight(true, true);
+      });
+
+      // ============================================================
+      // 6. БОКОВОЕ МЕНЮ (БЕЗ ВЫБОРА МЕЛОДИИ)
+      // ============================================================
+      const upgradeDrawer = document.getElementById('upgradeDrawer');
+      const upgradeBackdrop = document.getElementById('upgradeBackdrop');
+
+      function setUpgradeOpen(open) {
+        isUpgradeOpen = Boolean(open);
+        if (isUpgradeOpen) {
+          upgradeDrawer.classList.add('open'); upgradeBackdrop.classList.add('open');
+          upgradeDrawer.setAttribute('aria-hidden', 'false'); sfx.setThrust(false); renderUpgrades();
+        } else {
+          upgradeDrawer.classList.remove('open'); upgradeBackdrop.classList.remove('open');
+          upgradeDrawer.setAttribute('aria-hidden', 'true');
+          if (gameState === 'fuel_empty_shown' || gameState === 'landed_planet' || gameState === 'celebrating') resetFlight(false);
+        }
+      }
+
+      document.getElementById('planetFolderBtn').addEventListener('click', () => {
+        planetFolderOpen = !planetFolderOpen;
+        document.getElementById('planetFolderList').classList.toggle('hidden', !planetFolderOpen);
+        document.getElementById('planetFolderArrow').textContent = planetFolderOpen ? '▴' : '▾';
+        sfx.click();
+      });
+
+      function renderPlanetFolder() {
+        const t = tr(); const box = document.getElementById('planetFolderList'); box.innerHTML = '';
+        STAGES.forEach((st, idx) => {
+          const unlocked = idx <= save.maxStageUnlocked;
+          const active = idx === save.currentStage;
+          const originIcon = idx === 0 ? '🌍' : STAGES[idx - 1].icon;
+          const originName = idx === 0 ? t.earthName : t.planets[STAGES[idx - 1].id].name;
+          const targetName = t.planets[st.id].name;
+          const btn = document.createElement('button');
+          btn.disabled = !unlocked;
+          btn.className = `w-full rounded-lg px-2.5 py-2 flex items-center justify-between text-xs font-bold border transition ${
+            active ? 'bg-indigo-500/75 border-indigo-200/80 text-white cursor-pointer'
+            : unlocked ? 'bg-slate-800/80 border-white/15 text-sky-100 hover:bg-slate-700/80 cursor-pointer'
+            : 'bg-slate-950/60 border-white/5 text-white/35 cursor-not-allowed'
+          }`;
+          btn.innerHTML = `<span>${originIcon} ${originName} → ${st.icon} ${targetName}</span><span class="text-[10px] shrink-0 ml-1">${active ? t.currentLbl : unlocked ? '✓' : '🔒'}</span>`;
+          btn.addEventListener('click', () => {
+            if (!unlocked) return;
+            save.currentStage = idx; persistSaveNow();
+            sfx.click(); setUpgradeOpen(false); resetFlight(false);
+          });
+          box.appendChild(btn);
+        });
+      }
+
+      document.getElementById('pauseBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (gameState === 'ready' || gameState === 'celebrating' || gameState === 'solar_suit_finale' || gameState === 'landed_planet' || gameState === 'fuel_empty_shown' || isUpgradeOpen) return;
+        sfx.click(); isPaused = !isPaused;
+        document.getElementById('pauseBtn').textContent = isPaused ? '▶' : '⏸';
+        document.getElementById('pauseBadge').classList.toggle('hidden', !isPaused);
+        if (isPaused) sfx.setThrust(false);
+      });
+      document.getElementById('restartBtn').addEventListener('click', (e) => { e.stopPropagation(); sfx.resume(); sfx.click(); persistSaveNow(); resetFlight(false); });
+      document.getElementById('openUpgradeBtn').addEventListener('click', (e) => { e.stopPropagation(); sfx.resume(); sfx.click(); setUpgradeOpen(true); });
+      document.getElementById('closeUpgradeBtn').addEventListener('click', (e) => { e.stopPropagation(); sfx.click(); setUpgradeOpen(false); });
+      upgradeBackdrop.addEventListener('click', () => setUpgradeOpen(false));
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isUpgradeOpen) setUpgradeOpen(false); });
+
+      document.getElementById('fuelEmptyRetryBtn').addEventListener('click', () => { sfx.resume(); sfx.click(); resetFlight(true); });
+      document.getElementById('fuelEmptyUpgradeBtn').addEventListener('click', () => { sfx.click(); hideFuelEmptyModal(); setUpgradeOpen(true); });
+      document.getElementById('fuelEmptyCloseBtn').addEventListener('click', () => { sfx.click(); hideFuelEmptyModal(); resetFlight(false); });
+
+      document.getElementById('planetNextBtn').addEventListener('click', () => {
+        sfx.resume(); sfx.click();
+        persistSaveNow(); resetFlight(false);
+      });
+      document.getElementById('planetUpgradeBtn').addEventListener('click', () => {
+        sfx.click(); hidePlanetModal(); setUpgradeOpen(true);
+      });
+
+      function renderUpgrades() {
+        const t = tr(); const cap = getMaxLevel();
+        document.getElementById('upgradeCoins').textContent = `$${formatKm(save.coins)}`;
+        document.getElementById('upgradeCapSubtitle').textContent = cap === 10 ? t.cap10 : t.cap100;
+        const list = document.getElementById('upgradesList'); list.innerHTML = '';
+        const curStats = getStats();
+        UPGRADES.forEach((def) => {
+          const level = save.upgrades[def.id]; const isMax = level >= cap;
+          const cost = getUpgradeCost(def, level); const canBuy = !isMax && save.coins >= cost;
+          const [uName, uDesc] = t.upgrades[def.id];
+          const extraBadge = def.id === 'engine' ? `<span class="inline-block mt-1 ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/35 text-emerald-200">${formatKm(curStats.maxSpeedKmS)} ${t.kms}</span>` : '';
+          const lvlLabel = isMax && cap === 10 ? t.max10 : `${t.lvl} ${level}/${cap}`;
+          const row = document.createElement('div');
+          row.className = 'rounded-2xl p-3 bg-slate-900/75 border border-white/15 flex items-center justify-between gap-2.5';
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-xl shrink-0">${def.icon}</div>
+              <div class="min-w-0">
+                <div class="font-bold text-white text-sm truncate">${uName}</div>
+                <div class="text-[11px] text-white/65 truncate">${uDesc}</div>
+                <div class="flex flex-wrap items-center">
+                  <span class="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/40 text-indigo-200">${lvlLabel}</span>
+                  ${extraBadge}
+                </div>
+              </div>
+            </div>
+            <button data-up="${def.id}"
+              class="btn-3d shrink-0 rounded-xl px-3 py-2 font-game font-bold text-xs cursor-pointer ${
+                isMax ? 'bg-emerald-700/60 text-emerald-100 border border-emerald-300/30'
+                : canBuy ? 'bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 border border-yellow-100'
+                : 'bg-slate-700/70 text-white/50 border border-white/10'
+              }" ${isMax ? 'disabled' : ''}>${isMax ? t.max : `$${formatKm(cost)}`}</button>`;
+          list.appendChild(row);
+        });
+        list.querySelectorAll('button[data-up]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-up'); const def = UPGRADES.find((d) => d.id === id);
+            if (!def) return; const lvl = save.upgrades[id]; if (lvl >= getMaxLevel()) return;
+            const cost = getUpgradeCost(def, lvl); if (save.coins < cost) return;
+            save.coins -= cost; save.upgrades[id] = lvl + 1; persistSaveNow();
+            sfx.upgrade(); vibrate(25); renderUpgrades(); updateHUD();
+          });
+        });
+        renderPlanetFolder();
+        const setBadge = (id, enabled) => { const el = document.getElementById(id); el.textContent = enabled ? t.on : t.off; el.className = enabled ? 'px-2 py-0.5 rounded-md bg-emerald-500/85 text-xs' : 'px-2 py-0.5 rounded-md bg-rose-500/85 text-xs'; };
+        setBadge('soundBadge', save.soundEnabled); setBadge('vibrationBadge', save.vibrationEnabled); setBadge('musicBadge', save.musicEnabled);
+      }
+
+      document.getElementById('langSelect').addEventListener('change', (e) => { save.lang = I18N[e.target.value] ? e.target.value : 'ru'; persistSaveNow(); applyStaticTranslations(); renderUpgrades(); });
+      document.getElementById('soundToggleBtn').addEventListener('click', () => { save.soundEnabled = !save.soundEnabled; if (!save.soundEnabled) sfx.setThrust(false); else { sfx.resume(); sfx.click(); } persistSaveNow(); renderUpgrades(); });
+      document.getElementById('vibrationToggleBtn').addEventListener('click', () => { save.vibrationEnabled = !save.vibrationEnabled; if (save.vibrationEnabled) vibrate(30); persistSaveNow(); renderUpgrades(); });
+      document.getElementById('musicToggleBtn').addEventListener('click', () => { save.musicEnabled = !save.musicEnabled; sfx.resume(); sfx.syncMusicGain(); persistSaveNow(); renderUpgrades(); });
+      document.getElementById('resetSaveBtn').addEventListener('click', () => { save = structuredClone(DEFAULT_SAVE); save.lang = document.getElementById('langSelect').value || 'ru'; persistSaveNow(); applyStaticTranslations(); resetFlight(false); renderUpgrades(); });
+
+      // ============================================================
+      // 7. УПРАВЛЕНИЕ
+      // ============================================================
+      canvas.addEventListener('pointerdown', (e) => {
+        if (isUpgradeOpen || isPaused || gameState === 'landing' || gameState === 'celebrating' || gameState === 'solar_suit_finale' || gameState === 'landed_planet' || gameState === 'fuel_empty_shown') return;
+        sfx.resume(); input.pointerActive = true; input.pointerX = e.clientX; input.thrust = true; startLaunchIfReady();
+      });
+      canvas.addEventListener('pointermove', (e) => { if (!input.pointerActive) return; input.pointerX = e.clientX; });
+      const releasePointer = () => { input.pointerActive = false; input.thrust = false; };
+      window.addEventListener('pointerup', releasePointer);
+      window.addEventListener('pointercancel', releasePointer);
+      window.addEventListener('keydown', (e) => {
+        if (isUpgradeOpen || isPaused || gameState === 'landing' || gameState === 'celebrating' || gameState === 'solar_suit_finale' || gameState === 'landed_planet' || gameState === 'fuel_empty_shown') return;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); sfx.resume(); input.thrust = true; startLaunchIfReady(); }
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') input.thrust = false;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+      });
+
+      // ============================================================
+      // 8. СПАВН
+      // ============================================================
+      function createMeteorData(laneX, speedY) {
+        const radius = 25 + Math.random() * 9; const pts = [];
+        for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; const r = radius * (0.76 + Math.random() * 0.28); pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r }); }
+        const craters = Array.from({ length: 3 }, () => ({ x: (Math.random() - 0.5) * radius * 0.72, y: (Math.random() - 0.5) * radius * 0.72, r: 4 + Math.random() * 4.5 }));
+        return { type: 'meteor', golden: false, x: laneX, y: -60, vx: (Math.random() - 0.5) * 0.14, vy: speedY, radius, angle: Math.random() * Math.PI * 2, rotSpeed: (Math.random() - 0.5) * 2.4, pts, craters, phase: 0 };
+      }
+      function spawnTarget(forceGolden = false) {
+        const stage = getStage(); const pct = rocket.altitudeKm / stage.distKm;
+        const laneX = 0.14 + Math.random() * 0.72; const stageMult = 1 + save.currentStage * 0.65;
+        const bonus = (save.upgrades.engine - 1) * 4;
+        if (stage.launchIsEarth && pct < 0.08) entities.push({ type: 'bird', golden: forceGolden, x: laneX, y: -40, vx: (Math.random() - 0.5) * 0.14, vy: 66 + Math.random() * 38, radius: 25, phase: Math.random() * Math.PI * 2, color: forceGolden ? '#facc15' : ['#fb7185', '#38bdf8', '#a3e635', '#fb923c'][Math.floor(Math.random() * 4)], reward: Math.round(((forceGolden ? 28 : 11) + bonus) * stageMult), fuelBonus: forceGolden ? 12 : 0 });
+        else if (stage.launchIsEarth && pct < 0.25) entities.push({ type: 'plane', golden: forceGolden, x: laneX, y: -46, vx: (Math.random() - 0.5) * 0.18, vy: 80 + Math.random() * 40, radius: 29, phase: Math.random() * Math.PI * 2, color: forceGolden ? '#facc15' : (Math.random() < 0.5 ? '#ef4444' : '#3b82f6'), reward: Math.round(((forceGolden ? 42 : 18) + bonus) * stageMult), fuelBonus: forceGolden ? 12 : 0 });
+        else if (forceGolden || Math.random() < 0.52) entities.push({ type: 'satellite', golden: forceGolden, x: laneX, y: -50, vx: (Math.random() - 0.5) * 0.14, vy: 88 + Math.random() * 38, radius: 30, phase: Math.random() * Math.PI * 2, color: forceGolden ? '#facc15' : '#e2e8f0', reward: Math.round(((forceGolden ? 65 : 32) + bonus) * stageMult), fuelBonus: forceGolden ? 12 : 0 });
+        else entities.push(createMeteorData(laneX, 155 + Math.random() * 90));
+      }
+      function spawnShieldOrb() { entities.push({ type: 'shield', golden: false, x: 0.18 + Math.random() * 0.64, y: -50, vx: (Math.random() - 0.5) * 0.1, vy: 75, radius: 26, phase: 0 }); }
+      function scheduleChaserRocket() { const targetX = Math.max(0.14, Math.min(0.86, 0.5 + rocket.x * 0.42 + (Math.random() - 0.5) * 0.24)); chaserWarnings.push({ x: targetX, timer: 0.72 }); sfx.warn(); }
+      function spawnBurst(x, y, color, count = 12, speed = 170) { for (let i = 0; i < count; i++) { const a = Math.random() * Math.PI * 2; const sp = speed * (0.35 + Math.random() * 0.75); particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.36 + Math.random() * 0.32, maxLife: 0.68, size: 3 + Math.random() * 4.5, color }); } }
+      function addFloatText(x, y, text, color) { floatTexts.push({ x, y, text, color, life: 0.95, maxLife: 0.95 }); }
+
+      // ============================================================
+      // 9. HUD
+      // ============================================================
+      function updateHUD() {
+        const t = tr(); const stage = getStage(); const pInfo = t.planets[stage.id];
+        const pct = Math.max(0, Math.min(100, (rocket.altitudeKm / stage.distKm) * 100));
+        const pctLabel = pct < 1 && pct > 0 ? pct.toFixed(1) : Math.round(pct);
+        document.getElementById('hudCoins').textContent = `$${formatKm(save.coins)}`;
+        document.getElementById('hudBest').textContent = `${formatKm(save.bestOverallKm)} ${t.km}`;
+        document.getElementById('hudAltitude').textContent = `${formatKm(rocket.altitudeKm)} ${t.km}`;
+        document.getElementById('hudTargetPct').textContent = `${stage.icon} ${pctLabel}%`;
+        document.getElementById('hudZone').textContent = `${t.target}: ${pInfo.name} • ${formatKm(stage.distKm)} ${t.km}`;
+        document.getElementById('hudSpeed').textContent = `${formatKm(Math.abs(Math.round(rocket.vyKmS)))} ${t.kms}`;
+        const fuelPct = Math.max(0, Math.min(100, rocket.fuel));
+        document.getElementById('hudFuelText').textContent = `${Math.round(fuelPct)}%`;
+        document.getElementById('hudFuelBar').style.width = `${fuelPct}%`;
+
+        const boostBtn = document.getElementById('boostBtn');
+        const boostFill = document.getElementById('boostFill');
+        const boostText = document.getElementById('boostText');
+        const curBoostDur = getBoostDuration();
+        if (boostActiveTime > 0) { boostBtn.disabled = true; boostBtn.classList.remove('boost-ready'); boostFill.style.width = `${Math.min(100, (boostActiveTime / curBoostDur) * 100)}%`; boostText.textContent = `${boostActiveTime.toFixed(1)}${t.sec}`; }
+        else if (boostCooldown > 0) { boostBtn.disabled = true; boostBtn.classList.remove('boost-ready'); boostFill.style.width = `${((BOOST_COOLDOWN - boostCooldown) / BOOST_COOLDOWN) * 100}%`; boostText.textContent = `${Math.ceil(boostCooldown)}${t.sec}`; }
+        else { boostBtn.disabled = false; boostBtn.classList.add('boost-ready'); boostFill.style.width = '100%'; boostText.textContent = t.boostReady; }
+
+        const shieldBadge = document.getElementById('shieldBadge');
+        if (shieldTimer > 0) { shieldBadge.classList.remove('hidden'); document.getElementById('shieldText').textContent = `${Math.ceil(shieldTimer)}${t.sec}`; }
+        else shieldBadge.classList.add('hidden');
+      }
+
+      // ============================================================
+      // 10. ФИЗИКА
+      // ============================================================
+      function update(dt) {
+        if (isUpgradeOpen || isPaused) return;
+        const stage = getStage(); const s = getStats();
+        if (boostCooldown > 0) boostCooldown = Math.max(0, boostCooldown - dt);
+        if (boostActiveTime > 0) boostActiveTime = Math.max(0, boostActiveTime - dt);
+        if (shieldTimer > 0) shieldTimer = Math.max(0, shieldTimer - dt);
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+        if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 1.4);
+        if (rocket.invuln > 0) rocket.invuln = Math.max(0, rocket.invuln - dt);
+        if (shockwave) { shockwave.r += (shockwave.maxR - shockwave.r) * Math.min(1, dt * 7) + 90 * dt; shockwave.alpha -= dt * 1.8; if (shockwave.alpha <= 0) shockwave = null; }
+        clouds.forEach((c) => { c.x += c.speed * dt; if (c.x > 1.25) c.x = -0.25; });
+        for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) particles.splice(i, 1); }
+        for (let i = floatTexts.length - 1; i >= 0; i--) { const t = floatTexts[i]; t.y -= 55 * dt; t.life -= dt; if (t.life <= 0) floatTexts.splice(i, 1); }
+
+        if (gameState === 'launching') {
+          launchTimer += dt; const p = Math.min(1, launchTimer / 0.18);
+          rocket.scaleX = 1 + 0.14 * Math.sin(p * Math.PI); rocket.scaleY = 1 - 0.15 * Math.sin(p * Math.PI); rocket.exhaustRamp = Math.min(1, p * 1.15);
+          if (Math.random() < dt * 55) particles.push({ x: W / 2 + (Math.random() - 0.5) * 40, y: getGroundY() - 2, vx: (Math.random() - 0.5) * 220, vy: -15 - Math.random() * 55, life: 0.4 + Math.random() * 0.25, maxLife: 0.65, size: 7 + Math.random() * 8, color: Math.random() < 0.35 ? '#fde047' : 'rgba(226,232,240,0.85)' });
+          if (launchTimer >= 0.18) { gameState = 'flying'; rocket.vyKmS = s.maxSpeedKmS * (boostActiveTime > 0 ? 0.65 : 0.24); rocket.scaleX = 0.94; rocket.scaleY = 1.09; }
+          updateHUD(); return;
+        }
+
+        if (gameState === 'landing') {
+          landingProgress += dt * 0.72; rocket.tilt += (0 - rocket.tilt) * Math.min(1, dt * 8);
+          rocket.x += (0 - rocket.x) * Math.min(1, dt * 4); rocket.exhaustRamp = Math.max(0, 1 - landingProgress * 1.1); sfx.setThrust(false);
+          if (landingProgress >= 1) {
+            landingProgress = 1; gameState = 'celebrating'; celebrateTimer = 0; flagProgress = 0;
+            lastLandedStageIndex = save.currentStage;
+            if (stage.id === 'moon') save.moonLanded = true;
+            if (save.currentStage + 1 < STAGES.length) {
+              save.currentStage += 1;
+              if (save.currentStage > save.maxStageUnlocked) save.maxStageUnlocked = save.currentStage;
+            }
+            save.coins += stage.bonus; persistSaveNow();
+            sfx.win(); vibrate([60, 40, 80, 40, 120]); updateHUD();
+          }
+          return;
+        }
+
+        if (gameState === 'celebrating') {
+          celebrateTimer += dt; flagProgress = Math.min(1, flagProgress + dt * 1.8);
+          if (Math.random() < dt * 6.0) {
+            const colors = ['#fde047', '#38bdf8', '#fb7185', '#4ade80', '#f97316', '#c084fc'];
+            spawnBurst(W * (0.15 + Math.random() * 0.7), H * (0.16 + Math.random() * 0.32), colors[Math.floor(Math.random() * colors.length)], 22, 230);
+          }
+          if (celebrateTimer >= 2.0) {
+            const landedStage = STAGES[lastLandedStageIndex];
+            gameState = 'landed_planet';
+            showPlanetModal(landedStage, landedStage.bonus);
+          }
+          return;
+        }
+
+        // ФИНАЛЬНАЯ АНИМАЦИЯ: СОЛНЕЧНАЯ СИСТЕМА + АСТРОНАВТ + МЕТЕОРИТ
+        if (gameState === 'solar_suit_finale') {
+          suitTimer += dt;
+          if (suitTimer >= 3.9 && !suitHitDone) {
+            suitHitDone = true;
+            sfx.hit(); vibrate([160, 60, 220]);
+            shakeTime = 0.7; shakeAmp = 14; flashAlpha = 0.8;
+            spawnBurst(W / 2, H * 0.5, '#f97316', 35, 320);
+            spawnBurst(W / 2, H * 0.5, '#fde047', 22, 240);
+          }
+          if (suitTimer >= 4.0) {
+            const blurPx = Math.min(10, (suitTimer - 4.0) * 8);
+            canvas.style.filter = `blur(${blurPx.toFixed(1)}px)`;
+          }
+          if (suitTimer >= 5.2 && document.getElementById('restartEarthModal').classList.contains('hidden')) {
+            document.getElementById('restartEarthModal').classList.remove('hidden');
+          }
+          return;
+        }
+
+        if (gameState === 'landed_planet') {
+          if (Math.random() < dt * 2.5) {
+            const colors = ['#fde047', '#38bdf8', '#fb7185', '#4ade80'];
+            spawnBurst(W * (0.2 + Math.random() * 0.6), H * (0.18 + Math.random() * 0.28), colors[Math.floor(Math.random() * colors.length)], 18, 200);
+          }
+          sfx.setThrust(false); return;
+        }
+
+        if (gameState !== 'flying') { sfx.setThrust(false); updateHUD(); return; }
+
+        const desiredCam = rocket.altitudeKm > 2 ? 1 : 0; camLiftPx += (desiredCam - camLiftPx) * Math.min(1, dt * 3.2);
+        rocket.scaleX += (1 - rocket.scaleX) * Math.min(1, dt * 9); rocket.scaleY += (1 - rocket.scaleY) * Math.min(1, dt * 9);
+        let moveDir = 0; if (input.left) moveDir -= 1; if (input.right) moveDir += 1;
+        if (input.pointerActive) { const targetNorm = (input.pointerX - W / 2) / Math.max(120, W * 0.42); rocket.vx += ((Math.max(-1, Math.min(1, targetNorm)) - rocket.x) * 7.2 - rocket.vx) * Math.min(1, dt * 11); }
+        else { rocket.vx += (moveDir * s.horizSpeed - rocket.vx) * Math.min(1, dt * 10); }
+        rocket.x = Math.max(-0.9, Math.min(0.9, rocket.x + rocket.vx * dt));
+        rocket.tilt += (rocket.vx * 0.22 - rocket.tilt) * Math.min(1, dt * 10);
+
+        const isBoost = boostActiveTime > 0; const speedMult = isBoost ? 2.8 : 1.0;
+        const canThrust = isBoost || (input.thrust && rocket.fuel > 0);
+        if (canThrust) {
+          fuelEmptyTimer = -1; rocket.exhaustRamp = Math.min(1, rocket.exhaustRamp + dt * 3.0);
+          rocket.vyKmS = Math.min(s.maxSpeedKmS * speedMult, rocket.vyKmS + s.accelKmS2 * speedMult * dt);
+          if (!isBoost) rocket.fuel = Math.max(0, rocket.fuel - s.fuelDrainPctPerSec * dt);
+          else { shakeTime = Math.max(shakeTime, 0.1); shakeAmp = Math.max(shakeAmp, 2.8); }
+          sfx.setThrust(true, rocket.vyKmS / (s.maxSpeedKmS * speedMult), isBoost);
+          const rx = W / 2 + rocket.x * (W * 0.42); const ry = getRocketCenterY();
+          particles.push({ x: rx + (Math.random() - 0.5) * (isBoost ? 18 : 12), y: ry + s.rocketLength * 0.48, vx: (Math.random() - 0.5) * 35, vy: (isBoost ? 260 : 140) + Math.random() * 110, life: 0.2 + Math.random() * 0.14, maxLife: 0.34, size: (isBoost ? 6 : 4) + Math.random() * 5, color: isBoost ? (Math.random() < 0.5 ? '#e0f2fe' : '#38bdf8') : (Math.random() < 0.45 ? '#fde047' : '#f97316') });
+        } else {
+          rocket.exhaustRamp = Math.max(0, rocket.exhaustRamp - dt * 4.0);
+          rocket.vyKmS -= s.gravityKmS2 * dt; rocket.vyKmS *= Math.max(0.76, 1 - s.drag * dt); sfx.setThrust(false);
+        }
+
+        rocket.altitudeKm += rocket.vyKmS * dt;
+        if (rocket.altitudeKm > rocket.maxAltitudeThisRunKm) rocket.maxAltitudeThisRunKm = rocket.altitudeKm;
+        if (rocket.altitudeKm > save.bestOverallKm) { save.bestOverallKm = Math.floor(rocket.altitudeKm); scheduleSave(); }
+        if (rocket.fuel <= 0 && !isBoost) { if (fuelEmptyTimer < 0) fuelEmptyTimer = 0; fuelEmptyTimer += dt; if (fuelEmptyTimer >= 3.0) { gameState = 'fuel_empty_shown'; sfx.setThrust(false); persistSaveNow(); updateHUD(); showFuelEmptyModal(); return; } }
+        if (rocket.altitudeKm >= stage.distKm) { rocket.altitudeKm = stage.distKm; rocket.vyKmS = 0; gameState = 'landing'; landingProgress = 0; flagProgress = 0; entities = []; chaserWarnings = []; sfx.setThrust(false); updateHUD(); return; }
+        if (rocket.altitudeKm <= 0 && rocket.vyKmS < 0) { rocket.altitudeKm = 0; rocket.vyKmS = 0; camLiftPx = 0; gameState = 'fuel_empty_shown'; sfx.setThrust(false); persistSaveNow(); updateHUD(); showFuelEmptyModal(); return; }
+
+        const visualScrollSpeed = Math.max(0, Math.min(isBoost ? 640 : 440, (rocket.vyKmS / Math.max(1, s.maxSpeedKmS)) * 310 + 50));
+        shieldSpawnTimer -= dt; if (shieldSpawnTimer <= 0 && rocket.altitudeKm > 120) { spawnShieldOrb(); shieldSpawnTimer = 55.0 + Math.random() * 15.0; }
+        goldenTimer -= dt; if (goldenTimer <= 0 && rocket.altitudeKm > 60) { spawnTarget(true); goldenTimer = 6.0 + Math.random() * 2.0; }
+        spawnTimer -= dt; if (spawnTimer <= 0) { spawnTarget(false); spawnTimer = stage.launchIsEarth ? 0.56 : 0.62; }
+        if (rocket.altitudeKm > stage.distKm * 0.08) { chaserTimer -= dt; if (chaserTimer <= 0) { scheduleChaserRocket(); chaserTimer = Math.max(2.1, 3.8 - (rocket.altitudeKm / stage.distKm) * 1.4); } }
+        for (let i = chaserWarnings.length - 1; i >= 0; i--) { const w = chaserWarnings[i]; w.timer -= dt; if (w.timer <= 0) { entities.push({ type: 'chaser', golden: false, x: w.x, y: H + 50, vx: 0, vy: -(320 + Math.random() * 90), radius: 23, phase: 0 }); chaserWarnings.splice(i, 1); } }
+
+        const rx = W / 2 + rocket.x * (W * 0.42); const ry = getRocketCenterY(); const hitR = 23;
+        for (let i = entities.length - 1; i >= 0; i--) {
+          const e = entities[i]; e.phase += dt * 7;
+          if (e.type === 'chaser') { const dxNorm = (rx / W) - e.x; e.vx += Math.max(-0.26, Math.min(0.26, dxNorm)) * dt * 1.4; e.vx = Math.max(-0.22, Math.min(0.22, e.vx)); e.x += e.vx * dt; e.y += e.vy * dt; }
+          else { e.x += e.vx * dt; e.y += (e.vy + visualScrollSpeed) * dt; if (e.type === 'meteor') { e.angle += e.rotSpeed * dt; if (Math.random() < dt * 16) particles.push({ x: e.x * W + (Math.random() - 0.5) * e.radius * 0.9, y: e.y - e.radius * 0.4, vx: (Math.random() - 0.5) * 30, vy: -70 - Math.random() * 55, life: 0.24 + Math.random() * 0.18, maxLife: 0.42, size: 3 + Math.random() * 4, color: Math.random() < 0.5 ? '#fde047' : '#f97316' }); } }
+          const ex = e.x * W; const ey = e.y; const dist = Math.hypot(ex - rx, ey - ry);
+          if (e.type === 'shield') { if (dist < s.magnetRadius + e.radius) { shieldTimer = getShieldDuration(); sfx.shield(); vibrate([30, 20, 40]); spawnBurst(ex, ey, '#38bdf8', 18, 190); addFloatText(ex, ey - 16, `${tr().shieldOn} ${shieldTimer}с`, '#67e8f9'); entities.splice(i, 1); continue; } }
+          else if (e.type === 'bird' || e.type === 'plane' || e.type === 'satellite') {
+            if (dist < s.magnetRadius + e.radius) {
+              save.coins += e.reward; runCoins += e.reward;
+              if (e.golden && e.fuelBonus > 0) { rocket.fuel = Math.min(100, rocket.fuel + e.fuelBonus); fuelEmptyTimer = -1; flashAlpha = 0.22; sfx.gold(); vibrate([20, 15, 25]); spawnBurst(ex, ey, '#fde047', 16, 185); addFloatText(ex, ey - 14, `+$${e.reward}  +${e.fuelBonus}% ⛽`, '#fde047'); }
+              else { sfx.coin(); spawnBurst(ex, ey, '#fde047', 9, 135); addFloatText(ex, ey - 10, `+$${e.reward}`, '#fde047'); }
+              scheduleSave(); entities.splice(i, 1); continue;
+            }
+          } else if (e.type === 'chaser' || e.type === 'meteor') {
+            if (dist < hitR + e.radius * 0.72) {
+              if (shieldTimer > 0 || boostActiveTime > 0) { sfx.click(); spawnBurst(ex, ey, '#38bdf8', 14, 210); addFloatText(ex, ey - 14, '🛡️', '#67e8f9'); entities.splice(i, 1); continue; }
+              else if (rocket.invuln <= 0) { const fuelLoss = e.type === 'meteor' ? 12 : 16; rocket.fuel = Math.max(0, rocket.fuel - fuelLoss); rocket.vyKmS *= 0.68; rocket.invuln = 0.85; shakeTime = 0.22; shakeAmp = 6.5; sfx.hit(); vibrate([90, 40, 90]); spawnBurst(ex, ey, '#fb7185', 14, 185); addFloatText(rx, ry - 26, `-${fuelLoss}% ⛽`, '#fda4af'); entities.splice(i, 1); continue; }
+            }
+          }
+          if (e.y > H + 100 || e.y < -120 || e.x < -0.25 || e.x > 1.25) entities.splice(i, 1);
+        }
+        updateHUD();
+      }
+
+      // ============================================================
+      // 11. ОТРИСОВКА
+      // ============================================================
+      function lerpColor(a, b, t) { t = Math.max(0, Math.min(1, t)); return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]; }
+
+      function drawAstronaut(x, y, scale, rot, waveAngle, hitOffset = 0) {
+        ctx.save();
+        ctx.translate(x + hitOffset, y + hitOffset * 0.3);
+        ctx.rotate(rot);
+        ctx.scale(scale, scale);
+
+        // Рюкзак жизнеобеспечения
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath(); ctx.roundRect(-22, -16, 44, 48, 8); ctx.fill();
+
+        // Ноги
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.roundRect(-14, 24, 12, 28, 5); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(2, 24, 12, 28, 5); ctx.fill();
+        ctx.fillStyle = '#475569';
+        ctx.beginPath(); ctx.roundRect(-16, 46, 15, 9, 4); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(1, 46, 15, 9, 4); ctx.fill();
+
+        // Левая рука
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.roundRect(-27, -14, 11, 28, 5); ctx.fill();
+
+        // Правая рука (машет!)
+        ctx.save();
+        ctx.translate(16, -12);
+        ctx.rotate(-1.9 + waveAngle);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.roundRect(-5, 0, 11, 30, 5); ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.arc(0, 30, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Торс
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.roundRect(-17, -18, 34, 44, 10); ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-10, -4, 20, 6);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(-5, 9, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath(); ctx.arc(5, 9, 3, 0, Math.PI * 2); ctx.fill();
+
+        // Шлем
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(0, -30, 20, 0, Math.PI * 2); ctx.fill();
+        const visor = ctx.createLinearGradient(-12, -38, 12, -20);
+        visor.addColorStop(0, '#0f172a');
+        visor.addColorStop(0.45, '#1e3a8a');
+        visor.addColorStop(1, '#38bdf8');
+        ctx.fillStyle = visor;
+        ctx.beginPath(); ctx.roundRect(-13, -40, 26, 18, 8); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath(); ctx.ellipse(-5, -34, 6, 2.5, -0.3, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawSolarSystemSuitFinale() {
+        const bg = ctx.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, Math.max(W, H) * 0.75);
+        bg.addColorStop(0, '#2a1608'); bg.addColorStop(0.45, '#090f24'); bg.addColorStop(1, '#02040a');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+        const now = performance.now() * 0.001;
+        bgStars.forEach((s) => { const tw = 0.5 + 0.5 * Math.sin(now * s.speed + s.phase); ctx.fillStyle = `rgba(255,255,245,${0.85 * tw})`; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill(); });
+        const maxR = Math.min(W, H) * 0.45;
+        ctx.save(); ctx.translate(W / 2, H / 2);
+        const sunGlow = ctx.createRadialGradient(0, 0, 12, 0, 0, 68);
+        sunGlow.addColorStop(0, '#fef9c3'); sunGlow.addColorStop(0.35, '#f59e0b'); sunGlow.addColorStop(1, 'rgba(249,115,22,0)');
+        ctx.fillStyle = sunGlow; ctx.beginPath(); ctx.arc(0, 0, 68, 0, Math.PI * 2); ctx.fill();
+        [{ r: 0.16, sz: 4.5, sp: 1.9, col: '#a8a29e' }, { r: 0.24, sz: 7.0, sp: 1.4, col: '#f59e0b' }, { r: 0.33, sz: 7.5, sp: 1.05, col: '#38bdf8' }, { r: 0.42, sz: 6.0, sp: 0.85, col: '#ea580c' }, { r: 0.55, sz: 14.0, sp: 0.55, col: '#fdba74' }, { r: 0.69, sz: 11.5, sp: 0.42, col: '#fde047', ring: true }, { r: 0.81, sz: 8.5, sp: 0.32, col: '#22d3ee' }, { r: 0.91, sz: 8.0, sp: 0.25, col: '#3b82f6' }, { r: 0.99, sz: 3.5, sp: 0.19, col: '#cbd5e1' }].forEach((p, idx) => {
+          const orbR = p.r * maxR; ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, orbR, 0, Math.PI * 2); ctx.stroke();
+          const angle = now * p.sp + idx * 1.1; const px = Math.cos(angle) * orbR; const py = Math.sin(angle) * orbR;
+          if (p.ring) { ctx.strokeStyle = 'rgba(254,240,138,0.65)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(px, py, p.sz * 1.9, p.sz * 0.6, -0.3, 0, Math.PI * 2); ctx.stroke(); }
+          ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(px, py, p.sz, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.restore();
+
+        // Астронавт выходит из ракеты (увеличивается, слегка вращается, машет рукой)
+        const p = Math.min(1, suitTimer / 3.9);
+        const astScale = 0.25 + p * 2.15;
+        const astRot = suitTimer < 3.9 ? Math.sin(suitTimer * 1.1) * 0.38 + suitTimer * 0.14 : (suitTimer - 3.9) * 5.2;
+        const hitOffset = suitTimer >= 3.9 ? (suitTimer - 3.9) * 340 : 0;
+        const wave = Math.sin(suitTimer * 6.5) * 0.45;
+        drawAstronaut(W / 2, H * 0.52, astScale, astRot, wave, hitOffset);
+
+        // Огромный метеорит сбивает астронавта
+        if (suitTimer > 3.25) {
+          const mp = Math.min(1, (suitTimer - 3.25) / 0.65);
+          const mx = -140 + mp * (W * 0.5 + 220);
+          const my = -80 + mp * (H * 0.5 + 140);
+          ctx.save(); ctx.translate(mx, my);
+          const tail = ctx.createLinearGradient(-160, -90, 0, 0);
+          tail.addColorStop(0, 'rgba(239,68,68,0)');
+          tail.addColorStop(0.6, 'rgba(249,115,22,0.75)');
+          tail.addColorStop(1, 'rgba(253,224,71,0.95)');
+          ctx.strokeStyle = tail; ctx.lineWidth = 68; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(-180, -100); ctx.lineTo(0, 0); ctx.stroke();
+          ctx.fillStyle = '#57534e'; ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 6; ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawPlanetTexture(stage, cx, cy, r) {
+        ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+        if (stage.id === 'moon' || stage.id === 'mercury') {
+          ctx.fillStyle = 'rgba(30, 41, 59, 0.26)'; ctx.beginPath(); ctx.ellipse(cx - r * 0.25, cy - r * 0.15, r * 0.38, r * 0.26, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.ellipse(cx + r * 0.28, cy + r * 0.22, r * 0.28, r * 0.2, 0.4, 0, Math.PI * 2); ctx.fill();
+          [[-0.42, -0.22, 0.14], [0.18, -0.38, 0.11], [0.35, 0.08, 0.17], [-0.12, 0.36, 0.13], [-0.48, 0.28, 0.09], [0.04, 0.02, 0.08], [0.46, -0.34, 0.07]].forEach(([ox, oy, sr]) => { const x = cx + ox * r, y = cy + oy * r, rr = sr * r; ctx.fillStyle = 'rgba(15, 23, 42, 0.32)'; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x - rr * 0.14, y - rr * 0.14, rr * 0.92, Math.PI * 0.75, Math.PI * 1.9); ctx.stroke(); });
+        } else if (stage.id === 'mars') { ctx.fillStyle = 'rgba(124, 45, 18, 0.4)'; ctx.beginPath(); ctx.ellipse(cx - r * 0.18, cy + r * 0.1, r * 0.55, r * 0.18, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(254, 215, 170, 0.35)'; ctx.beginPath(); ctx.ellipse(cx, cy - r * 0.85, r * 0.42, r * 0.18, 0, 0, Math.PI * 2); ctx.fill(); }
+        else if (stage.id === 'jupiter' || stage.id === 'saturn') { const bands = stage.id === 'jupiter' ? ['rgba(255,237,213,0.32)', 'rgba(154,52,18,0.36)', 'rgba(253,186,116,0.28)', 'rgba(124,45,18,0.32)'] : ['rgba(254,249,195,0.28)', 'rgba(161,98,7,0.26)', 'rgba(254,240,138,0.24)']; for (let i = -3; i <= 3; i++) { ctx.fillStyle = bands[Math.abs(i) % bands.length]; ctx.fillRect(cx - r, cy + i * r * 0.24 - r * 0.08, r * 2, r * 0.16); } if (stage.id === 'jupiter') { ctx.fillStyle = 'rgba(185, 28, 28, 0.72)'; ctx.beginPath(); ctx.ellipse(cx + r * 0.22, cy + r * 0.24, r * 0.24, r * 0.13, -0.1, 0, Math.PI * 2); ctx.fill(); } }
+        else if (stage.id === 'venus') { for (let i = -3; i <= 3; i++) { ctx.strokeStyle = 'rgba(254, 243, 199, 0.28)'; ctx.lineWidth = r * 0.12; ctx.beginPath(); ctx.ellipse(cx, cy + i * r * 0.28, r * 1.1, r * 0.22, -0.15, 0, Math.PI * 2); ctx.stroke(); } }
+        else if (stage.id === 'pluto') { ctx.fillStyle = 'rgba(241, 245, 249, 0.45)'; ctx.beginPath(); ctx.arc(cx - r * 0.1, cy + r * 0.12, r * 0.18, 0, Math.PI * 2); ctx.arc(cx + r * 0.12, cy + r * 0.12, r * 0.18, 0, Math.PI * 2); ctx.moveTo(cx - r * 0.26, cy + r * 0.2); ctx.lineTo(cx + r * 0.01, cy + r * 0.48); ctx.lineTo(cx + r * 0.28, cy + r * 0.2); ctx.fill(); }
+        else if (stage.id === 'sun') { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ctx.fillStyle = 'rgba(234, 88, 12, 0.35)'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r * 0.42, cy + Math.sin(a) * r * 0.42, r * 0.16, 0, Math.PI * 2); ctx.fill(); } }
+        ctx.restore();
+      }
+
+      function drawBackground() {
+        const displayStage = (gameState === 'celebrating' || gameState === 'landed_planet') ? STAGES[lastLandedStageIndex] : getStage();
+        const pct = Math.min(1, rocket.altitudeKm / displayStage.distKm);
+        let topRGB, botRGB;
+        if (pct < 0.25) { const t = pct / 0.25; topRGB = lerpColor(displayStage.skyTop, displayStage.midTop, t); botRGB = lerpColor(displayStage.skyBot, displayStage.midBot, t); }
+        else if (pct < 0.65) { const t = (pct - 0.25) / 0.4; topRGB = lerpColor(displayStage.midTop, displayStage.spaceTop, t); botRGB = lerpColor(displayStage.midBot, displayStage.spaceBot, t); }
+        else { topRGB = displayStage.spaceTop; botRGB = displayStage.spaceBot; }
+        const grad = ctx.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, `rgb(${topRGB.join(',')})`); grad.addColorStop(1, `rgb(${botRGB.join(',')})`); ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+        const starAlpha = displayStage.launchIsEarth ? Math.max(0, Math.min(1, (pct - 0.12) / 0.3)) : 0.9;
+        if (starAlpha > 0.02) { const now = performance.now() * 0.001; bgStars.forEach((s) => { const tw = 0.55 + 0.45 * Math.sin(now * s.speed + s.phase); ctx.fillStyle = `rgba(255,255,245,${starAlpha * tw})`; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill(); }); }
+        if (displayStage.launchIsEarth && gameState !== 'celebrating' && gameState !== 'landed_planet') {
+          const cloudAlpha = Math.max(0, 1 - pct / 0.12);
+          if (cloudAlpha > 0.04) { clouds.forEach((c) => { const yOff = (rocket.altitudeKm * (c.layer === 0 ? 0.35 : 0.6)) % (H + 160); const cy = ((c.y * H + yOff) % (H + 160)) - 80; const cx = c.x * W; ctx.save(); ctx.translate(cx, cy); ctx.scale(c.scale, c.scale); ctx.fillStyle = `rgba(255,255,255,${cloudAlpha * (c.layer === 0 ? 0.55 : 0.85)})`; ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.arc(24, -6, 22, 0, Math.PI * 2); ctx.arc(-24, -2, 20, 0, Math.PI * 2); ctx.arc(10, 10, 18, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }); }
+        }
+        if (gameState !== 'landing' && gameState !== 'celebrating' && gameState !== 'landed_planet') {
+          const groundY = getGroundY() + Math.min(260, rocket.altitudeKm * 1.4);
+          if (groundY < H + 180) {
+            const gGrad = ctx.createLinearGradient(0, groundY, 0, groundY + 140);
+            if (displayStage.launchIsEarth) { gGrad.addColorStop(0, '#4ade80'); gGrad.addColorStop(0.32, '#16a34a'); gGrad.addColorStop(1, '#14532d'); }
+            else { const prev = STAGES[Math.max(0, save.currentStage - 1)]; gGrad.addColorStop(0, prev.surfaceTop); gGrad.addColorStop(0.4, prev.surfaceMid); gGrad.addColorStop(1, prev.surfaceBot); }
+            ctx.fillStyle = gGrad; ctx.beginPath(); ctx.ellipse(W / 2, groundY + 80, W * 0.9, 110, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(W / 2 - 58, groundY - 4); ctx.lineTo(W / 2 - 58, groundY - 76); ctx.lineTo(W / 2 - 42, groundY - 76); ctx.lineTo(W / 2 - 42, groundY - 4); ctx.stroke();
+            ctx.fillStyle = '#475569'; ctx.beginPath(); ctx.roundRect(W / 2 - 80, groundY - 6, 160, 22, 7); ctx.fill();
+            ctx.fillStyle = '#facc15'; ctx.fillRect(W / 2 - 46, groundY - 2, 22, 4); ctx.fillRect(W / 2 + 24, groundY - 2, 22, 4);
+          }
+        }
+        if (pct > 0.8 || gameState === 'landing' || gameState === 'celebrating' || gameState === 'landed_planet') {
+          const mp = (gameState === 'landing' || gameState === 'celebrating' || gameState === 'landed_planet') ? 1 : Math.min(1, (pct - 0.8) / 0.2);
+          if (gameState === 'landing' || gameState === 'celebrating' || gameState === 'landed_planet') {
+            const sy = H * 0.64; const sGrad = ctx.createRadialGradient(W / 2, sy + 260, 40, W / 2, sy + 260, W * 0.85);
+            sGrad.addColorStop(0, displayStage.surfaceTop); sGrad.addColorStop(0.55, displayStage.surfaceMid); sGrad.addColorStop(1, displayStage.surfaceBot);
+            ctx.fillStyle = sGrad; ctx.beginPath(); ctx.ellipse(W / 2, sy + 140, W * 0.92, 165, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.22)'; [[-160, 38, 28], [-70, 62, 18], [130, 48, 34], [210, 82, 20]].forEach(([ox, oy, rr]) => { ctx.beginPath(); ctx.ellipse(W / 2 + ox, sy + oy, rr, rr * 0.42, 0, 0, Math.PI * 2); ctx.fill(); });
+            if (flagProgress > 0.02) {
+              const fx = W / 2 + 46; const fy = sy + 6; const poleH = 66 * Math.min(1, flagProgress);
+              ctx.save(); ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - poleH); ctx.stroke();
+              if (flagProgress > 0.35) { const fw = 42 * Math.min(1, (flagProgress - 0.35) / 0.65); const fh = 26; const fTop = fy - poleH; const wave = Math.sin(performance.now() * 0.006) * 2.5; const fg = ctx.createLinearGradient(fx, fTop, fx + fw, fTop + fh); fg.addColorStop(0, '#ef4444'); fg.addColorStop(1, '#b91c1c'); ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(fx + 2, fTop); ctx.quadraticCurveTo(fx + 2 + fw * 0.5, fTop + wave, fx + 2 + fw, fTop); ctx.lineTo(fx + 2 + fw, fTop + fh); ctx.quadraticCurveTo(fx + 2 + fw * 0.5, fTop + fh + wave, fx + 2, fTop + fh); ctx.closePath(); ctx.fill(); }
+              ctx.restore();
+            }
+          } else {
+            const pY = -120 + mp * (H * 0.4 + 120); const pR = Math.min(W, H) * 0.24;
+            if (displayStage.isSun) { const corona = ctx.createRadialGradient(W / 2, pY, pR * 0.6, W / 2, pY, pR * 1.45); corona.addColorStop(0, 'rgba(253,224,71,0.85)'); corona.addColorStop(1, 'rgba(249,115,22,0)'); ctx.fillStyle = corona; ctx.beginPath(); ctx.arc(W / 2, pY, pR * 1.45, 0, Math.PI * 2); ctx.fill(); }
+            if (displayStage.hasRings) { ctx.save(); ctx.strokeStyle = 'rgba(253,230,138,0.55)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.ellipse(W / 2, pY, pR * 1.48, pR * 0.34, -0.22, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+            const mGrad = ctx.createRadialGradient(W / 2 - pR * 0.3, pY - pR * 0.3, pR * 0.1, W / 2, pY, pR); mGrad.addColorStop(0, displayStage.surfaceTop); mGrad.addColorStop(0.65, displayStage.surfaceMid); mGrad.addColorStop(1, displayStage.surfaceBot);
+            ctx.fillStyle = mGrad; ctx.beginPath(); ctx.arc(W / 2, pY, pR, 0, Math.PI * 2); ctx.fill(); drawPlanetTexture(displayStage, W / 2, pY, pR);
+          }
+        }
+      }
+
+      function drawRocket() {
+        const s = getStats(); const len = s.rocketLength; const w = 32 + Math.min(10, (save.upgrades.length - 1) * 0.8);
+        const rx = W / 2 + rocket.x * (W * 0.42); const ry = getRocketCenterY(); const isBoost = boostActiveTime > 0;
+        ctx.save(); ctx.translate(rx, ry); ctx.rotate(rocket.tilt); ctx.scale(rocket.scaleX, rocket.scaleY);
+        if (rocket.invuln > 0 && Math.floor(rocket.invuln * 16) % 2 === 0) ctx.globalAlpha = 0.65;
+        if ((gameState === 'launching' || (gameState === 'flying' && (isBoost || (input.thrust && rocket.fuel > 0))) || gameState === 'landing') && rocket.exhaustRamp > 0.05) {
+          const fl = (22 + Math.random() * 20 + Math.min(28, save.upgrades.engine * 1.5)) * rocket.exhaustRamp * (isBoost ? 1.85 : 1);
+          const fg = ctx.createLinearGradient(0, len * 0.44, 0, len * 0.44 + fl);
+          if (isBoost) { fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.35, '#bae6fd'); fg.addColorStop(0.75, '#0284c7'); fg.addColorStop(1, 'rgba(56,189,248,0)'); }
+          else { fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.3, '#fde047'); fg.addColorStop(0.7, '#f97316'); fg.addColorStop(1, 'rgba(239,68,68,0)'); }
+          ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-w * 0.35, len * 0.44); ctx.quadraticCurveTo(0, len * 0.44 + fl, w * 0.35, len * 0.44); ctx.closePath(); ctx.fill();
+        }
+        const finColor = save.upgrades.length >= 15 ? '#06b6d4' : save.upgrades.length >= 7 ? '#f59e0b' : save.upgrades.length >= 4 ? '#3b82f6' : '#dc2626';
+        ctx.fillStyle = finColor; ctx.beginPath(); ctx.moveTo(-w * 0.45, len * 0.2); ctx.lineTo(-w * 0.9, len * 0.48); ctx.lineTo(-w * 0.42, len * 0.44); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(w * 0.45, len * 0.2); ctx.lineTo(w * 0.9, len * 0.48); ctx.lineTo(w * 0.42, len * 0.44); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.roundRect(-w * 0.34, len * 0.38, w * 0.68, 12, 3); ctx.fill();
+        const bg = ctx.createLinearGradient(-w / 2, 0, w / 2, 0); bg.addColorStop(0, '#94a3b8'); bg.addColorStop(0.32, '#f8fafc'); bg.addColorStop(0.7, '#e2e8f0'); bg.addColorStop(1, '#64748b');
+        ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(-w / 2, -len * 0.32, w, len * 0.74, 8); ctx.fill();
+        const rings = Math.min(4, Math.floor(save.upgrades.length / 2)); ctx.fillStyle = finColor; for (let i = 1; i <= rings; i++) ctx.fillRect(-w / 2, -len * 0.22 + (i / (rings + 1)) * (len * 0.6), w, 4);
+        const ng = ctx.createLinearGradient(-w / 2, 0, w / 2, 0); ng.addColorStop(0, '#0f172a'); ng.addColorStop(0.4, finColor); ng.addColorStop(1, '#0f172a');
+        ctx.fillStyle = ng; ctx.beginPath(); ctx.moveTo(-w / 2, -len * 0.30); ctx.quadraticCurveTo(0, -len * 0.72, w / 2, -len * 0.30); ctx.closePath(); ctx.fill();
+        const py = -len * 0.1; ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.arc(0, py, w * 0.27, 0, Math.PI * 2); ctx.fill();
+        const gg = ctx.createRadialGradient(-3, py - 3, 1, 0, py, w * 0.21); gg.addColorStop(0, '#e0f2fe'); gg.addColorStop(0.6, '#38bdf8'); gg.addColorStop(1, '#0369a1');
+        ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, py, w * 0.2, 0, Math.PI * 2); ctx.fill();
+        if (shieldTimer > 0) { ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)'; ctx.fillStyle = 'rgba(56, 189, 248, 0.16)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, len * 0.68, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+        ctx.restore();
+      }
+
+      function drawEntity(e) {
+        const ex = e.x * W; const ey = e.y; ctx.save(); ctx.translate(ex, ey);
+        if (e.golden) { const glow = ctx.createRadialGradient(0, 0, 6, 0, 0, e.radius + 18); glow.addColorStop(0, 'rgba(253,224,71,0.85)'); glow.addColorStop(1, 'rgba(253,224,71,0)'); ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, e.radius + 18, 0, Math.PI * 2); ctx.fill(); }
+        if (e.type === 'shield') { const sg = ctx.createRadialGradient(0, 0, 4, 0, 0, e.radius + 12); sg.addColorStop(0, 'rgba(103,232,249,0.9)'); sg.addColorStop(1, 'rgba(6,182,212,0)'); ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, e.radius + 12, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#cffafe'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.stroke(); ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🛡️', 0, 1); }
+        else if (e.type === 'bird') { const wing = Math.sin(e.phase) * 13; ctx.fillStyle = e.color; ctx.beginPath(); ctx.ellipse(0, 0, 18, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = e.golden ? '#fef9c3' : '#ffffff'; ctx.beginPath(); ctx.moveTo(-4, -2); ctx.quadraticCurveTo(-14, -18 - wing, 8, -8 - wing * 0.4); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.moveTo(16, -2); ctx.lineTo(25, 2); ctx.lineTo(16, 6); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(9, -3, 2.5, 0, Math.PI * 2); ctx.fill(); }
+        else if (e.type === 'plane') { ctx.fillStyle = e.color; ctx.beginPath(); ctx.roundRect(-24, -9, 48, 18, 9); ctx.fill(); ctx.fillStyle = e.golden ? '#fef9c3' : '#f8fafc'; ctx.fillRect(-10, -20, 18, 40); ctx.fillStyle = '#bae6fd'; ctx.beginPath(); ctx.arc(14, -2, 6, 0, Math.PI * 2); ctx.fill(); }
+        else if (e.type === 'satellite') { ctx.rotate(Math.sin(e.phase * 0.25) * 0.22); ctx.fillStyle = e.golden ? '#f59e0b' : '#0284c7'; ctx.strokeStyle = e.golden ? '#fef08a' : '#7dd3fc'; ctx.lineWidth = 2; ctx.fillRect(-38, -8, 22, 16); ctx.strokeRect(-38, -8, 22, 16); ctx.fillRect(16, -8, 22, 16); ctx.strokeRect(16, -8, 22, 16); ctx.fillStyle = e.golden ? '#fde047' : '#e2e8f0'; ctx.beginPath(); ctx.roundRect(-14, -14, 28, 28, 6); ctx.fill(); ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill(); }
+        else if (e.type === 'chaser') { const fg = ctx.createLinearGradient(0, 22, 0, 52); fg.addColorStop(0, '#fde047'); fg.addColorStop(1, 'rgba(239,68,68,0)'); ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-9, 22); ctx.lineTo(0, 52 + Math.random() * 12); ctx.lineTo(9, 22); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.roundRect(-12, -22, 24, 44, 8); ctx.fill(); ctx.fillStyle = '#991b1b'; ctx.beginPath(); ctx.moveTo(-12, -16); ctx.lineTo(0, -36); ctx.lineTo(12, -16); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(0, -2, 4.5, 0, Math.PI * 2); ctx.fill(); }
+        else if (e.type === 'meteor') { const tailGrad = ctx.createLinearGradient(0, -e.radius * 0.4, 0, -e.radius - 52); tailGrad.addColorStop(0, 'rgba(253, 224, 71, 0.9)'); tailGrad.addColorStop(0.45, 'rgba(249, 115, 22, 0.55)'); tailGrad.addColorStop(1, 'rgba(239, 68, 68, 0)'); ctx.fillStyle = tailGrad; ctx.beginPath(); ctx.moveTo(-e.radius * 0.85, -e.radius * 0.1); ctx.quadraticCurveTo(0, -e.radius - 56, e.radius * 0.85, -e.radius * 0.1); ctx.closePath(); ctx.fill(); ctx.rotate(e.angle); const rg = ctx.createRadialGradient(-8, -8, 4, 0, 0, e.radius); rg.addColorStop(0, '#d6d3d1'); rg.addColorStop(0.55, '#57534e'); rg.addColorStop(1, '#1c1917'); ctx.fillStyle = rg; ctx.strokeStyle = 'rgba(251, 146, 60, 0.8)'; ctx.lineWidth = 2.5; ctx.beginPath(); e.pts.forEach((p, idx) => { if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(28, 25, 23, 0.65)'; e.craters.forEach((c) => { ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2); ctx.fill(); }); }
+        ctx.restore();
+      }
+
+      function render() {
+        ctx.save();
+        if (shakeTime > 0) ctx.translate((Math.random() - 0.5) * shakeAmp * 2, (Math.random() - 0.5) * shakeAmp * 2);
+        if (gameState === 'solar_suit_finale') {
+          drawSolarSystemSuitFinale();
+          particles.forEach((p) => { ctx.globalAlpha = Math.max(0, p.life / p.maxLife); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); });
+          ctx.globalAlpha = 1;
+        } else {
+          drawBackground(); entities.forEach(drawEntity); drawRocket();
+          if (shockwave) { ctx.save(); ctx.strokeStyle = `rgba(226,232,240,${Math.max(0, shockwave.alpha)})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(shockwave.x, shockwave.y, shockwave.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+          chaserWarnings.forEach((w) => { const wx = w.x * W; ctx.save(); ctx.fillStyle = '#fb7185'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(wx, H - 38); ctx.lineTo(wx - 14, H - 14); ctx.lineTo(wx + 14, H - 14); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); });
+          particles.forEach((p) => { ctx.globalAlpha = Math.max(0, p.life / p.maxLife); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); });
+          ctx.globalAlpha = 1;
+          floatTexts.forEach((t) => { ctx.globalAlpha = Math.max(0, t.life / t.maxLife); ctx.font = 'bold 18px Fredoka, Inter, sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 4; ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y); });
+          ctx.globalAlpha = 1;
+        }
+        if (flashAlpha > 0.01) { ctx.fillStyle = `rgba(254, 249, 195, ${flashAlpha})`; ctx.fillRect(0, 0, W, H); }
+        ctx.restore();
+      }
+
+      let lastTime = performance.now();
+      function loop(now) { const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000)); lastTime = now; update(dt); render(); requestAnimationFrame(loop); }
+      window.addEventListener('load', () => { applyStaticTranslations(); setUpgradeOpen(false); resetFlight(false); lastTime = performance.now(); requestAnimationFrame(loop); });
+    })();
+  </script>
+</body>
+</html>
